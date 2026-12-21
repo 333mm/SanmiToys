@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
 using SanmiToys.Core.Services;
 using SanmiToys.Modules.OmniGlance;
+using SanmiToys.Modules.OmniGlance.Helpers;
 using SanmiToys.Modules.OmniGlance.Models;
 using SanmiToys.Modules.OmniGlance.Services;
 using SanmiToys.Modules.OmniGlance.Views;
@@ -18,6 +20,35 @@ namespace SanmiToys.Tests;
 [Collection("Localization")]
 public class TrayAlertAndNotificationSettingsTests
 {
+    [Theory]
+    [InlineData(IslandPositionSlot.StartStart, -1282, 38)]
+    [InlineData(IslandPositionSlot.CenterStart, -790, 38)]
+    [InlineData(IslandPositionSlot.EndStart, -298, 38)]
+    [InlineData(IslandPositionSlot.StartCenter, -1282, 470)]
+    [InlineData(IslandPositionSlot.EndCenter, -298, 470)]
+    [InlineData(IslandPositionSlot.StartEnd, -1282, 902)]
+    [InlineData(IslandPositionSlot.CenterEnd, -790, 902)]
+    [InlineData(IslandPositionSlot.EndEnd, -298, 902)]
+    public void NotificationPosition_AlignsVisibleBodyWithinWorkArea(IslandPositionSlot slot, double x, double y)
+    {
+        var workArea = new Rect(-1280, 40, 1280, 960);
+        Assert.Equal((x, y), NotificationPlacement.Calculate(slot, workArea, 300, 100, 14, 12));
+    }
+
+    [Fact]
+    public void NotificationPosition_DefaultsToAutoAndPersistsIndependentlyOfBox()
+    {
+        var settings = JsonSerializer.Deserialize<OmniGlanceSettings>("{}")!;
+        Assert.Null(settings.NotificationPositionSlot);
+        settings.Orientation = IslandOrientation.Box;
+        settings.BoxPositionSlot = IslandPositionSlot.StartStart;
+        settings.NotificationPositionSlot = IslandPositionSlot.EndCenter;
+
+        var restored = JsonSerializer.Deserialize<OmniGlanceSettings>(JsonSerializer.Serialize(settings))!;
+        Assert.Equal(IslandPositionSlot.EndCenter, restored.NotificationPositionSlot);
+        Assert.Equal(IslandPositionSlot.StartStart, restored.PositionSlot);
+    }
+
     [Theory]
     [InlineData(true, true, true)]
     [InlineData(true, false, true)]

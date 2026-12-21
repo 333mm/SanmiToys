@@ -60,6 +60,9 @@ public class OmniGlanceSettings
     /// </summary>
     public bool EnableOverlay { get; set; } = true;
 
+    /// <summary>未指定ならオーバーレイの位置、トレイ単独時はタスクバーの位置に従う。</summary>
+    public IslandPositionSlot? NotificationPositionSlot { get; set; }
+
     // --- 新配置体系 ---
     public IslandOrientation Orientation { get; set; } = IslandOrientation.Horizontal;
     public IslandColorMode ColorMode { get; set; } = IslandColorMode.Color;

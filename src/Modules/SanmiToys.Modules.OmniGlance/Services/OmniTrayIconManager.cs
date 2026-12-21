@@ -1811,7 +1811,7 @@ public sealed class OmniTrayIconManager : IDisposable
 
         var openDashboardItem = new MenuItem
         {
-            Header = loc["OmniGlance_Menu_OpenDashboard"]
+            Header = loc["Tray_OpenSanmiToys"]
         };
         openDashboardItem.Click += (_, _) => _navigateAction?.Invoke("Dashboard");
         menu.Items.Add(openDashboardItem);

@@ -115,7 +115,12 @@ if (Test-Path $depsJsonPath) {
 # 4. Win32 (Velopack) パッケージ生成
 if ($Target -in @("All", "Win32")) {
     Write-Host "`n[Step 2/3] Packaging Win32 with Velopack (vpk)..." -ForegroundColor Yellow
-    vpk pack `
+    $notesPath = Join-Path $PSScriptRoot ".github/release-notes/v$Version.md"
+    $notesArgs = @()
+    if (Test-Path -LiteralPath $notesPath -PathType Leaf) {
+        $notesArgs = @('--releaseNotes', $notesPath)
+    }
+    vpk pack @notesArgs `
         -u SanmiToys `
         -v $Version `
         -p $publishDir `

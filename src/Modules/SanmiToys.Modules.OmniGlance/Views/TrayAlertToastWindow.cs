@@ -11,6 +11,7 @@ using System.Windows.Threading;
 using SanmiToys.Core.Helpers;
 using SanmiToys.Core.Services;
 using SanmiToys.Modules.OmniGlance.Core;
+using SanmiToys.Modules.OmniGlance.Helpers;
 using SanmiToys.Modules.OmniGlance.Models;
 using Wpf.Ui.Controls;
 
@@ -240,7 +241,7 @@ public sealed class TrayAlertToastWindow : Window
     }
 
     /// <summary>
-    /// 指定された警告情報をタスクバー位置に準じて表示し、設定に応じて効果音・パルスアニメーションを実行します。
+    /// 指定された位置に通知を表示し、設定に応じて効果音・パルスアニメーションを実行します。
     /// </summary>
     public void ShowAlert(IslandAlertInfo alert)
     {
@@ -274,7 +275,9 @@ public sealed class TrayAlertToastWindow : Window
         var (edge, workArea) = GetTaskbarEdgeAndWorkArea();
         double w = ActualWidth > 0 ? ActualWidth : ToastMinWidth + ShadowMargin * 2;
         double h = ActualHeight > 0 ? ActualHeight : 62 + ShadowMargin * 2;
-        var (left, top) = CalculateToastPosition(edge, workArea, w, h, ShadowMargin);
+        var (left, top) = settings.NotificationPositionSlot is { } slot
+            ? NotificationPlacement.Calculate(slot, workArea, w, h, ShadowMargin, 12)
+            : CalculateToastPosition(edge, workArea, w, h, ShadowMargin);
 
         Left = left;
         Top = top;
@@ -289,7 +292,15 @@ public sealed class TrayAlertToastWindow : Window
             catch { }
         }
 
-        PlayEntranceAnimation(edge, settings.EnablePulseAnimation);
+        var entranceEdge = settings.NotificationPositionSlot switch
+        {
+            IslandPositionSlot.StartStart or IslandPositionSlot.CenterStart or IslandPositionSlot.EndStart => TaskbarEdge.Top,
+            IslandPositionSlot.StartCenter => TaskbarEdge.Left,
+            IslandPositionSlot.EndCenter => TaskbarEdge.Right,
+            null => edge,
+            _ => TaskbarEdge.Bottom
+        };
+        PlayEntranceAnimation(entranceEdge, settings.EnablePulseAnimation);
 
         if (settings.EnableAlertSound)
         {

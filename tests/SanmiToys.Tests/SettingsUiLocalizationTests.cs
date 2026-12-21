@@ -46,6 +46,10 @@ public class SettingsUiLocalizationTests
                 "OmniGlance_PlacementSection",
                 "OmniGlance_ContentSection",
                 "OmniGlance_AlertSettings_Title",
+                "OmniGlance_NotificationPosition",
+                "OmniGlance_NotificationPosition_Auto",
+                "OmniGlance_NotificationPosition_Desc",
+                "Tray_OpenSanmiToys",
                 "OmniGlance_CalendarSection_Title",
                 "OmniGlance_TestSection_Title"
             ];

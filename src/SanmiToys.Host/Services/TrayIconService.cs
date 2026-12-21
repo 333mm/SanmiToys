@@ -209,7 +209,7 @@ public class TrayIconService : IDisposable
 
         _contextMenu.Items.Add(new Separator());
 
-        var settingsItem = new MenuItem { Header = loc["Tray_OpenDashboard"] };
+        var settingsItem = new MenuItem { Header = loc["Tray_OpenSanmiToys"] };
         settingsItem.Click += (s, e) => _showMainWindowAction();
         _contextMenu.Items.Add(settingsItem);
 

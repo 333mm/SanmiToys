@@ -142,6 +142,9 @@ public partial class OmniGlanceSettingsView : UserControl
         CriticalThresholdText.Text = $"{s.CriticalBatteryThreshold}%";
         EnableChargingAlertSwitch.IsChecked = s.EnableChargingStateAlert;
 
+        var selectedPosition = NotificationSlotsGrid.Children.OfType<RadioButton>()
+            .FirstOrDefault(button => Equals(button.Tag, s.NotificationPositionSlot));
+        (selectedPosition ?? NotificationPositionAuto).IsChecked = true;
         PulseAnimSwitch.IsChecked = s.EnablePulseAnimation;
 
         // パフォーマンス警告設定
@@ -960,6 +963,13 @@ public partial class OmniGlanceSettingsView : UserControl
     {
         if (_isInitializing) return;
         _module.Settings.EnableChargingStateAlert = EnableChargingAlertSwitch.IsChecked ?? false;
+        Save();
+    }
+
+    private void OnNotificationPositionChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing || e.OriginalSource is not RadioButton choice) return;
+        _module.Settings.NotificationPositionSlot = (IslandPositionSlot?)choice.Tag;
         Save();
     }
 

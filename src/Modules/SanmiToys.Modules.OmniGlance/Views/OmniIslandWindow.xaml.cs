@@ -1095,7 +1095,7 @@ public partial class OmniIslandWindow : Window
         return CalculateExpandedWindowRect(sb, settings, scale, pillW, pillH, compactLeft, compactTop, cpW, cpH);
     }
 
-    /// <summary>アラート表示時のウィンドウRectを計算し、コンパクト時と同じ位置関係を保って返す</summary>
+    /// <summary>通知位置が自動の場合はコンパクト時の位置に従う。</summary>
     private (double Left, double Top, double Width, double Height) GetAlertWindowRect(
         OmniGlanceSettings settings, double scale)
     {
@@ -1106,6 +1106,13 @@ public partial class OmniIslandWindow : Window
         double winH = (pillH + 32) * scale;
 
         var sb = GetCurrentScreenBounds(settings);
+        if (settings.NotificationPositionSlot is { } slot)
+        {
+            var workArea = new Rect(new Point(sb.WorkLeft, sb.WorkTop), new Point(sb.WorkRight, sb.WorkBottom));
+            var (left, top) = NotificationPlacement.Calculate(slot, workArea, winW, winH, 16 * scale, ScreenEdgeHGap);
+            return (left, top, winW, winH);
+        }
+
         double screenW = sb.ScreenWidth;
         double screenH = sb.ScreenHeight;
         double screenLeft = sb.ScreenLeft;
@@ -2031,10 +2038,8 @@ public partial class OmniIslandWindow : Window
                 _isAlertActive = false;
                 _pulseStoryboard?.Stop(this);
                 ResetPillBackground();
-                if (!_isExpanded)
-                {
-                    TransitionToState(IslandState.Compact);
-                }
+                if (_currentState == IslandState.Alert)
+                    TransitionToState(_isExpanded ? IslandState.Expanded : IslandState.Compact);
             };
             _alertDismissTimer.Start();
         });
@@ -2606,7 +2611,7 @@ public partial class OmniIslandWindow : Window
         var settings = _getSettings();
 
         // 1. ダブルクリックで標準位置へリセット (位置ロック時は無効)
-        if (e.ClickCount == 2)
+        if (e.ClickCount == 2 && !IsPositionedNotification)
         {
             if (!settings.IsPositionLocked)
             {
@@ -2651,13 +2656,17 @@ public partial class OmniIslandWindow : Window
         _dragStartPos = e.GetPosition(this);
     }
 
+    // 固定位置の通知をドラッグしても本体の配置は変更しない。
+    private bool IsPositionedNotification =>
+        _currentState == IslandState.Alert && _getSettings().NotificationPositionSlot.HasValue;
+
     private void OnIslandPreviewMouseMove(object sender, MouseEventArgs e)
     {
         if (!_isPotentialDrag || e.LeftButton != MouseButtonState.Pressed) return;
 
         var settings = _getSettings();
         // 位置ロックが有効な場合はドラッグを完全に禁止
-        if (settings.IsPositionLocked) return;
+        if (settings.IsPositionLocked || IsPositionedNotification) return;
 
         Point currentPos = e.GetPosition(this);
         Vector diff = currentPos - _dragStartPos;
@@ -2779,7 +2788,8 @@ public partial class OmniIslandWindow : Window
                 ResetPillBackground();
                 _hoverCollapseTimer?.Stop();
                 _isExpanded = true;
-                RecordCompactAnchors();
+                if (!IsPositionedNotification)
+                    RecordCompactAnchors();
                 TransitionToState(IslandState.Expanded);
                 ApplyWindowStyle();
                 e.Handled = true;
@@ -2838,10 +2848,10 @@ public partial class OmniIslandWindow : Window
         var loc = LocalizationService.Instance;
         var settings = _getSettings();
 
-        // 1. ダッシュボードを開く
+        // 1. SanmiToysを開く
         var dashboardItem = new System.Windows.Controls.MenuItem
         {
-            Header = loc["OmniGlance_Menu_OpenDashboard"],
+            Header = loc["Tray_OpenSanmiToys"],
             FontWeight = FontWeights.SemiBold,
             Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = SymbolRegular.Apps24, FontSize = 16 }
         };

@@ -243,6 +243,8 @@ public class AppOutputAndOmniTrayTests
         module.Settings.EnableOverlay = false;
         module.Settings.EnableTrayIcons = true;
         module.Settings.TrayShowBattery = true;
+        // 充電通知が有効だと、トレイのバッテリー表示を消しても監視が必要になる。
+        module.Settings.EnableChargingStateAlert = false;
 
         await module.InitializeAsync();
         Assert.True(module.IsEnabled);

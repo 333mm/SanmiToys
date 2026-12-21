@@ -79,6 +79,8 @@ dotnet run --project src/SanmiToys.Host/SanmiToys.Host.csproj
 
 Push a semantic-version tag to publish the Win32 installer and Velopack update feed to GitHub Releases. The workflow automatically preserves the previous feed to generate delta updates.
 
+To include release notes in both GitHub Releases and the update package, commit `.github/release-notes/<tag>.md` (for example, `.github/release-notes/v1.0.0-beta.224.md`) before tagging.
+
 ```powershell
 git tag v1.0.0-beta.223
 git push origin v1.0.0-beta.223

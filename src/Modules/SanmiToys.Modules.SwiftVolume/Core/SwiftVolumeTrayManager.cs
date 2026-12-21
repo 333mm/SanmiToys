@@ -955,7 +955,7 @@ public class SwiftVolumeTrayManager : IDisposable
         };
         _speakerIcon.TrayRightMouseUp += async (s, e) =>
         {
-            await ShowContextMenuAsync(menu);
+            await ShowContextMenuAsync(_speakerIcon, menu);
         };
         _speakerIcon.TrayMiddleMouseDown += (s, e) =>
         {
@@ -1019,7 +1019,7 @@ public class SwiftVolumeTrayManager : IDisposable
 
         _micIcon.TrayRightMouseUp += async (s, e) =>
         {
-            await ShowContextMenuAsync(menu);
+            await ShowContextMenuAsync(_micIcon, menu);
         };
 
         _micIcon.TrayMiddleMouseDown += (s, e) =>
@@ -1112,18 +1112,16 @@ public class SwiftVolumeTrayManager : IDisposable
         return false;
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern bool SetForegroundWindow(IntPtr hWnd);
-
     private static void EnableDismissOnOutsideClick(ContextMenu menu)
     {
+        menu.StaysOpen = false;
         menu.Opened += (s, e) =>
         {
-            try
-            {
-                System.Windows.Input.Mouse.Capture(menu, System.Windows.Input.CaptureMode.SubTree);
-            }
-            catch { }
+            // ポップアップの HWND が作成されてから前面化し、他アプリ上のクリックも捕捉する。
+            if (PresentationSource.FromVisual(menu) is System.Windows.Interop.HwndSource popup)
+                SwiftVolumeNativeMethods.SetForegroundWindow(popup.Handle);
+
+            System.Windows.Input.Mouse.Capture(menu, System.Windows.Input.CaptureMode.SubTree);
         };
 
         System.Windows.Input.Mouse.AddPreviewMouseDownOutsideCapturedElementHandler(menu, (s, e) =>
@@ -1152,32 +1150,24 @@ public class SwiftVolumeTrayManager : IDisposable
         };
     }
 
-    private async Task ShowContextMenuAsync(ContextMenu menu)
+    private async Task ShowContextMenuAsync(TaskbarIcon? icon, ContextMenu menu)
     {
-        // フォーカスを自プロセスに奪還し、メニュー外クリックで確実に閉じられるようにする
-        if (_mixerWindow != null)
-        {
-            var hwnd = new System.Windows.Interop.WindowInteropHelper(_mixerWindow).Handle;
-            if (hwnd != IntPtr.Zero) SetForegroundWindow(hwnd);
-        }
+        if (icon == null) return;
+        bool hasCache = _cachedInputDevices.Count > 0 || _cachedOutputDevices.Count > 0;
+        if (!hasCache)
+            await RefreshCachedDevicesAsync();
 
-        // キャッシュが存在する場合は即座に 0ms でメニューを表示
-        if (_cachedInputDevices.Count > 0 || _cachedOutputDevices.Count > 0)
-        {
-            PopulateFullContextMenu(menu, _cachedInputDevices, _cachedOutputDevices);
-            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
-            menu.IsOpen = true;
-
-            // バックグラウンドで最新情報を更新
-            _ = RefreshCachedDevicesAsync();
-            return;
-        }
-
-        // 初回キャッシュ未完了時のみ取得して表示
-        await RefreshCachedDevicesAsync();
+        if (!_isStarted || icon.Visibility != Visibility.Visible) return;
         PopulateFullContextMenu(menu, _cachedInputDevices, _cachedOutputDevices);
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        // ミキサーが未作成でも、メニューを開く直前にトレイの所有ウィンドウを前面にする。
+        var owner = icon.TrayIcon?.WindowHandle ?? IntPtr.Zero;
+        if (owner != IntPtr.Zero)
+            SwiftVolumeNativeMethods.SetForegroundWindow(owner);
         menu.IsOpen = true;
+
+        if (hasCache)
+            _ = RefreshCachedDevicesAsync();
     }
 
     private async Task RefreshCachedDevicesAsync()
@@ -1387,7 +1377,7 @@ public class SwiftVolumeTrayManager : IDisposable
         menu.Items.Add(new Separator());
 
         // 4. SanmiToys を開く / 終了
-        var openSanmiToysItem = new MenuItem { Header = loc["Tray_OpenDashboard"] };
+        var openSanmiToysItem = new MenuItem { Header = loc["Tray_OpenSanmiToys"] };
         openSanmiToysItem.Click += (s, e) => _openSettingsAction();
         menu.Items.Add(openSanmiToysItem);
 
