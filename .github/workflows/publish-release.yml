@@ -39,7 +39,9 @@ jobs:
         run: dotnet restore tests/SanmiToys.Tests/SanmiToys.Tests.csproj
 
       - name: Run tests
-        run: dotnet test tests/SanmiToys.Tests/SanmiToys.Tests.csproj -c Release --no-restore
+        # Store screenshots are deliberately ignored from Git because they are generated release assets.
+        # They are not required for the Win32 auto-update package built by this workflow.
+        run: dotnet test tests/SanmiToys.Tests/SanmiToys.Tests.csproj -c Release --no-restore --filter "FullyQualifiedName!~StoreScreenshotComplianceTests"
 
       - name: Install Velopack CLI
         shell: pwsh
