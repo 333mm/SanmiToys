@@ -11,6 +11,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using H.NotifyIcon;
+using SanmiToys.Core.Helpers;
 using SanmiToys.Core.Services;
 using SanmiToys.Modules.SwiftVolume.Core;
 using SanmiToys.Modules.SwiftVolume.Helpers;
@@ -35,6 +36,7 @@ public class SwiftVolumeTrayManager : IDisposable
     private readonly DeviceEnumerationService _deviceService = new();
     private TaskbarIcon? _speakerIcon;
     private TaskbarIcon? _micIcon;
+    private ContextMenu? _openTrayMenu;
     private readonly Func<MixerWindow>? _mixerWindowAccessor;
     private MixerWindow? _mixerWindow;
     private readonly DispatcherTimer _pollTimer;
@@ -913,6 +915,7 @@ public class SwiftVolumeTrayManager : IDisposable
     private void StopInternal()
     {
         _isStarted = false;
+        if (_openTrayMenu != null) _openTrayMenu.IsOpen = false;
         try { _pollTimer.Stop(); } catch { }
         try { _micPollTimer.Stop(); } catch { }
 
@@ -933,9 +936,6 @@ public class SwiftVolumeTrayManager : IDisposable
             return;
         }
 
-        var menu = new ContextMenu();
-        EnableDismissOnOutsideClick(menu);
-
         _speakerIcon = new TaskbarIcon
         {
             Id = SpeakerTrayIconGuid,
@@ -951,11 +951,11 @@ public class SwiftVolumeTrayManager : IDisposable
         };
         _speakerIcon.TrayLeftMouseUp += (s, e) =>
         {
-            GetOrCreateMixerWindow().ShowAtCursorOrTray();
+            OpenMixerAtClick();
         };
-        _speakerIcon.TrayRightMouseUp += async (s, e) =>
+        _speakerIcon.TrayRightMouseUp += (s, e) =>
         {
-            await ShowContextMenuAsync(_speakerIcon, menu);
+            ShowTrayContextMenu();
         };
         _speakerIcon.TrayMiddleMouseDown += (s, e) =>
         {
@@ -1003,9 +1003,6 @@ public class SwiftVolumeTrayManager : IDisposable
             return;
         }
 
-        var menu = new ContextMenu();
-        EnableDismissOnOutsideClick(menu);
-
         _micIcon = new TaskbarIcon
         {
             Id = MicTrayIconGuid,
@@ -1014,12 +1011,12 @@ public class SwiftVolumeTrayManager : IDisposable
 
         _micIcon.TrayLeftMouseUp += (s, e) =>
         {
-            GetOrCreateMixerWindow().ShowAtCursorOrTray();
+            OpenMixerAtClick();
         };
 
-        _micIcon.TrayRightMouseUp += async (s, e) =>
+        _micIcon.TrayRightMouseUp += (s, e) =>
         {
-            await ShowContextMenuAsync(_micIcon, menu);
+            ShowTrayContextMenu();
         };
 
         _micIcon.TrayMiddleMouseDown += (s, e) =>
@@ -1112,62 +1109,78 @@ public class SwiftVolumeTrayManager : IDisposable
         return false;
     }
 
-    private static void EnableDismissOnOutsideClick(ContextMenu menu)
+    private void OpenMixerAtClick()
     {
-        menu.StaysOpen = false;
-        menu.Opened += (s, e) =>
-        {
-            // ポップアップの HWND が作成されてから前面化し、他アプリ上のクリックも捕捉する。
-            if (PresentationSource.FromVisual(menu) is System.Windows.Interop.HwndSource popup)
-                SwiftVolumeNativeMethods.SetForegroundWindow(popup.Handle);
-
-            System.Windows.Input.Mouse.Capture(menu, System.Windows.Input.CaptureMode.SubTree);
-        };
-
-        System.Windows.Input.Mouse.AddPreviewMouseDownOutsideCapturedElementHandler(menu, (s, e) =>
-        {
-            menu.IsOpen = false;
-            try
-            {
-                if (System.Windows.Input.Mouse.Captured == menu)
-                {
-                    System.Windows.Input.Mouse.Capture(null);
-                }
-            }
-            catch { }
-        });
-
-        menu.Closed += (s, e) =>
-        {
-            try
-            {
-                if (System.Windows.Input.Mouse.Captured == menu)
-                {
-                    System.Windows.Input.Mouse.Capture(null);
-                }
-            }
-            catch { }
-        };
+        SwiftVolumeNativeMethods.GetCursorPos(out var click);
+        GetOrCreateMixerWindow().ShowNearClick(click);
     }
 
-    private async Task ShowContextMenuAsync(TaskbarIcon? icon, ContextMenu menu)
+    private void ShowTrayContextMenu()
     {
-        if (icon == null) return;
-        bool hasCache = _cachedInputDevices.Count > 0 || _cachedOutputDevices.Count > 0;
-        if (!hasCache)
-            await RefreshCachedDevicesAsync();
+        if (!_isStarted) return;
 
-        if (!_isStarted || icon.Visibility != Visibility.Visible) return;
+        SwiftVolumeNativeMethods.GetCursorPos(out var click);
+        if (_openTrayMenu != null) _openTrayMenu.IsOpen = false;
+
+        var (_, workArea, scaleX, scaleY) = ScreenWorkAreaHelper.GetPhysicalMonitorInfoAtPoint(click.X, click.Y);
+        var menu = new ContextMenu
+        {
+            Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint,
+            MaxWidth = workArea.Width / scaleX,
+            MaxHeight = workArea.Height / scaleY
+        };
+        _openTrayMenu = menu;
+        IntPtr popupHwnd = IntPtr.Zero;
+
+        bool CloseOnOutsideClick(int message, NativeMethods.POINT point, uint _)
+        {
+            if (message is not (NativeMethods.WM_LBUTTONDOWN or NativeMethods.WM_RBUTTONDOWN or NativeMethods.WM_MBUTTONDOWN))
+                return false;
+
+            if (!NativeMethods.GetWindowRect(popupHwnd, out var bounds)) return false;
+            if (point.X < bounds.Left || point.X >= bounds.Right || point.Y < bounds.Top || point.Y >= bounds.Bottom)
+                menu.Dispatcher.InvokeAsync(() => menu.IsOpen = false, DispatcherPriority.Input);
+            return false;
+        }
+
+        void PositionMenu()
+        {
+            if (!menu.IsOpen || popupHwnd == IntPtr.Zero || !NativeMethods.GetWindowRect(popupHwnd, out var bounds))
+                return;
+
+            var (left, top) = WindowPlacementHelper.CalculateClickPosition(
+                new System.Windows.Point(click.X, click.Y), workArea, bounds.Right - bounds.Left,
+                bounds.Bottom - bounds.Top, gap: 4 * scaleX, padding: 0);
+            SwiftVolumeNativeMethods.SetWindowPos(popupHwnd, IntPtr.Zero, (int)Math.Round(left), (int)Math.Round(top), 0, 0,
+                SwiftVolumeNativeMethods.SWP_NOSIZE | SwiftVolumeNativeMethods.SWP_NOZORDER | SwiftVolumeNativeMethods.SWP_NOACTIVATE);
+        }
+
+        menu.Opened += (_, _) =>
+        {
+            if (PresentationSource.FromVisual(menu) is not System.Windows.Interop.HwndSource popup) return;
+            popupHwnd = popup.Handle;
+            PositionMenu();
+            GlobalMouseHookService.Instance.RegisterHandler(CloseOnOutsideClick, GlobalMouseMessageFilter.Buttons);
+        };
+        menu.SizeChanged += (_, _) => menu.Dispatcher.InvokeAsync(PositionMenu, DispatcherPriority.Loaded);
+        menu.Closed += (_, _) =>
+        {
+            if (popupHwnd != IntPtr.Zero)
+                GlobalMouseHookService.Instance.UnregisterHandler(CloseOnOutsideClick);
+            if (_openTrayMenu == menu) _openTrayMenu = null;
+        };
+
         PopulateFullContextMenu(menu, _cachedInputDevices, _cachedOutputDevices);
-        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
-        // ミキサーが未作成でも、メニューを開く直前にトレイの所有ウィンドウを前面にする。
-        var owner = icon.TrayIcon?.WindowHandle ?? IntPtr.Zero;
-        if (owner != IntPtr.Zero)
-            SwiftVolumeNativeMethods.SetForegroundWindow(owner);
         menu.IsOpen = true;
+        _ = RefreshTrayMenuDevicesAsync(menu);
+    }
 
-        if (hasCache)
-            _ = RefreshCachedDevicesAsync();
+    private async Task RefreshTrayMenuDevicesAsync(ContextMenu menu)
+    {
+        bool needsInitialDevices = _cachedInputDevices.Count == 0 && _cachedOutputDevices.Count == 0;
+        await RefreshCachedDevicesAsync();
+        if (needsInitialDevices && menu.IsOpen)
+            PopulateFullContextMenu(menu, _cachedInputDevices, _cachedOutputDevices);
     }
 
     private async Task RefreshCachedDevicesAsync()
@@ -1363,7 +1376,7 @@ public class SwiftVolumeTrayManager : IDisposable
 
         // 3. その他のメニュー
         var openItem = new MenuItem { Header = loc["SwiftVolume_Hotkey_OpenMixer"], FontWeight = FontWeights.SemiBold };
-        openItem.Click += (s, e) => GetOrCreateMixerWindow().ShowAtCursorOrTray();
+        openItem.Click += (s, e) => OpenMixerAtClick();
         menu.Items.Add(openItem);
 
         var soundSettingsItem = new MenuItem { Header = loc["SwiftVolume_OpenSoundSettings"] };

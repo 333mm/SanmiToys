@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -92,7 +91,7 @@ public partial class MixerWindow : Window
     private Border? _draggedCard;
     private bool _isDraggingSession = false;
     private Point _dragStartPos;
-    private double? _preExpandLeft;
+    private SwiftVolumeNativeMethods.POINT _openingClick;
 
     public MixerWindow(Func<SwiftVolumeSettings> settingsAccessor)
     {
@@ -101,12 +100,7 @@ public partial class MixerWindow : Window
 
         SanmiToys.Core.Helpers.WindowBackdropCompatibilityHelper.EnsureTransparentPopupCompatibility(this);
 
-        var hwnd = new WindowInteropHelper(this).EnsureHandle();
-        if (hwnd != IntPtr.Zero)
-        {
-            var source = HwndSource.FromHwnd(hwnd);
-            source?.AddHook(WndProcHook);
-        }
+        new WindowInteropHelper(this).EnsureHandle();
 
         // 起動時にバックグラウンドでデバイスとセッション情報を事前キャッシュ（初回表示 0ms 化）
         System.Threading.Tasks.Task.Run(() =>
@@ -326,7 +320,7 @@ public partial class MixerWindow : Window
                 {
                     if (this.IsVisible)
                     {
-                        AdjustPositionOnSizeChanged();
+                        UpdateWindowPosition();
                     }
                 }), System.Windows.Threading.DispatcherPriority.Render);
             }
@@ -638,6 +632,13 @@ public partial class MixerWindow : Window
 
     public void ShowAtCursorOrTray()
     {
+        SwiftVolumeNativeMethods.GetCursorPos(out var click);
+        ShowNearClick(click);
+    }
+
+    internal void ShowNearClick(SwiftVolumeNativeMethods.POINT click)
+    {
+        _openingClick = click;
         _lastShowTime = DateTime.Now;
 
         // 初期化前の残像表示を防ぐため透明度をリセット
@@ -687,29 +688,12 @@ public partial class MixerWindow : Window
             catch { }
         });
 
-        // 縦解像度に応じた最大サイズ設定 (カーソルが存在するモニターのワークエリア高さを動的解決)
-        double workAreaH = SystemParameters.WorkArea.Height;
-        SwiftVolumeNativeMethods.GetCursorPos(out var curPos);
-        IntPtr hCurMon = SwiftVolumeNativeMethods.MonitorFromPoint(curPos, SwiftVolumeNativeMethods.MONITOR_DEFAULTTONEAREST);
-        if (hCurMon != IntPtr.Zero)
-        {
-            var mi = new SwiftVolumeNativeMethods.MONITORINFO { cbSize = Marshal.SizeOf<SwiftVolumeNativeMethods.MONITORINFO>() };
-            if (SwiftVolumeNativeMethods.GetMonitorInfo(hCurMon, ref mi))
-            {
-                double dY = 1.0;
-                if (SwiftVolumeNativeMethods.GetDpiForMonitor(hCurMon, SwiftVolumeNativeMethods.MDT_EFFECTIVE_DPI, out _, out uint dpiY) == 0)
-                {
-                    dY = dpiY / 96.0;
-                }
-                workAreaH = (mi.rcWork.Bottom - mi.rcWork.Top) / dY;
-            }
-        }
-        AppSessionsScrollViewer.MaxHeight = Math.Max(160, workAreaH - 220);
-        this.MaxHeight = Math.Max(260, workAreaH - 20);
-
-        double otherDevsCount = Math.Max(0, _outputDevices.Count - 1);
-        double targetW = _isExpanded ? Math.Min(370 + (otherDevsCount * 280), SystemParameters.WorkArea.Width - 24) : 370;
-        this.Width = targetW;
+        var (_, workArea, _, _, _) = SanmiToys.Core.Helpers.ScreenWorkAreaHelper.GetMonitorInfoAtPhysicalPoint(click.X, click.Y);
+        double workAreaH = workArea.Height;
+        AppSessionsScrollViewer.MaxHeight = Math.Max(0, workAreaH - 220);
+        MaxHeight = Math.Max(MinHeight, workAreaH - 20);
+        double targetW = GetMixerWidth(workArea.Width);
+        Width = targetW;
 
         // 現在の出力デバイスの最新セッションを即時取得して初期描画（古いセッションや古い音量の残像表示を完全根絶）
         try
@@ -734,11 +718,6 @@ public partial class MixerWindow : Window
 
         // 計測済みのサイズをもとに直ちに位置とサイズを適用
         UpdateWindowPosition();
-        if (!_isExpanded)
-        {
-            _preExpandLeft = this.Left;
-        }
-
         this.Show();
         this.Activate();
         this.Focus();
@@ -764,7 +743,7 @@ public partial class MixerWindow : Window
         {
             if (this.IsVisible)
             {
-                AdjustPositionOnSizeChanged();
+                UpdateWindowPosition();
             }
         }, DispatcherPriority.Loaded);
 
@@ -782,9 +761,14 @@ public partial class MixerWindow : Window
     /// WPF の非同期な SizeToContent を排除し、C# / Win32 レベルでアトミックにサイズを確定させます。
     /// </summary>
     public void CalculateDesiredDimensions(double workAreaH, out double targetW, out double targetH)
+        => CalculateDesiredDimensions(workAreaH, SystemParameters.WorkArea.Width, out targetW, out targetH);
+
+    private double GetMixerWidth(double workAreaW) =>
+        Math.Min(_isExpanded ? 370 + Math.Max(0, _outputDevices.Count - 1) * 280 : 370, Math.Max(1, workAreaW - 16));
+
+    private void CalculateDesiredDimensions(double workAreaH, double workAreaW, out double targetW, out double targetH)
     {
-        double otherDevsCount = Math.Max(0, _outputDevices.Count - 1);
-        targetW = _isExpanded ? Math.Min(370 + (otherDevsCount * 280), SystemParameters.WorkArea.Width - 24) : 370;
+        targetW = GetMixerWidth(workAreaW);
 
         // 1. Header (マスター音量) の自然な高さを計測
         double headerH = 88.0;
@@ -825,302 +809,30 @@ public partial class MixerWindow : Window
         const double rootMargins = 22.0 + 12.0;
 
         double desiredH = headerH + footerH + sessionsH + rootMargins;
-        targetH = Math.Clamp(desiredH, this.MinHeight, Math.Min(this.MaxHeight, workAreaH - 20));
+        targetH = Math.Clamp(desiredH, MinHeight, Math.Max(MinHeight, Math.Min(MaxHeight, workAreaH - 20)));
     }
 
     private void UpdateWindowPosition()
     {
-        SwiftVolumeNativeMethods.GetCursorPos(out var p);
+        var (_, workArea, scaleX, scaleY, _) = SanmiToys.Core.Helpers.ScreenWorkAreaHelper
+            .GetMonitorInfoAtPhysicalPoint(_openingClick.X, _openingClick.Y);
+        var click = new Point(_openingClick.X / scaleX, _openingClick.Y / scaleY);
+        CalculateDesiredDimensions(workArea.Height, workArea.Width, out double width, out double height);
+        var (left, top) = WindowPlacementHelper.CalculateClickPosition(click, workArea, width, height);
 
-        double dpiScaleX = 1.0;
-        double dpiScaleY = 1.0;
+        Width = width;
+        Height = height;
+        Left = left;
+        Top = top;
 
-        SwiftVolumeNativeMethods.RECT rcMonitor = new()
-        {
-            Left = 0, Top = 0,
-            Right = (int)SystemParameters.PrimaryScreenWidth,
-            Bottom = (int)SystemParameters.PrimaryScreenHeight
-        };
-        SwiftVolumeNativeMethods.RECT rcWork = new()
-        {
-            Left = 0, Top = 0,
-            Right = (int)SystemParameters.WorkArea.Width,
-            Bottom = (int)SystemParameters.WorkArea.Height
-        };
-
-        try
-        {
-            IntPtr hMonitor = SwiftVolumeNativeMethods.MonitorFromPoint(p, SwiftVolumeNativeMethods.MONITOR_DEFAULTTONEAREST);
-            if (hMonitor != IntPtr.Zero)
-            {
-                if (SwiftVolumeNativeMethods.GetDpiForMonitor(hMonitor, SwiftVolumeNativeMethods.MDT_EFFECTIVE_DPI, out uint dpiX, out uint dpiY) == 0)
-                {
-                    dpiScaleX = dpiX / 96.0;
-                    dpiScaleY = dpiY / 96.0;
-                }
-
-                var mi = new SwiftVolumeNativeMethods.MONITORINFO { cbSize = Marshal.SizeOf<SwiftVolumeNativeMethods.MONITORINFO>() };
-                if (SwiftVolumeNativeMethods.GetMonitorInfo(hMonitor, ref mi))
-                {
-                    rcMonitor = mi.rcMonitor;
-                    rcWork = mi.rcWork;
-                }
-            }
-        }
-        catch { }
-
-        double workLeft = rcWork.Left / dpiScaleX;
-        double workTop = rcWork.Top / dpiScaleY;
-        double workRight = rcWork.Right / dpiScaleX;
-        double workBottom = rcWork.Bottom / dpiScaleY;
-        double workAreaH = workBottom - workTop;
-
-        CalculateDesiredDimensions(workAreaH, out double targetW, out double targetH);
-
-        // タスクバーの位置判定
-        bool tbTop = rcWork.Top > rcMonitor.Top;
-        bool tbLeft = rcWork.Left > rcMonitor.Left;
-        bool tbRight = rcWork.Right < rcMonitor.Right;
-
-        double cursorX = p.X / dpiScaleX;
-        double cursorY = p.Y / dpiScaleY;
-
-        double margin = 10.0;
-        double finalLeft, finalTop;
-
-        if (tbTop)
-        {
-            // 上部タスクバー: 下に伸ばす
-            finalTop = workTop + margin;
-            finalLeft = cursorX - (targetW / 2);
-        }
-        else if (tbLeft)
-        {
-            // 左側タスクバー
-            finalLeft = workLeft + margin;
-            finalTop = Math.Min(cursorY - (targetH / 2), workBottom - targetH - margin);
-        }
-        else if (tbRight)
-        {
-            // 右側タスクバー
-            finalLeft = workRight - targetW - margin;
-            finalTop = Math.Min(cursorY - (targetH / 2), workBottom - targetH - margin);
-        }
-        else
-        {
-            // 下部タスクバー（標準）: タスクバーを起点に上に伸ばす！
-            finalTop = workBottom - targetH - margin;
-            finalLeft = cursorX - (targetW / 2);
-        }
-
-        // ワークエリア内に確実にクランプ
-        if (finalLeft < workLeft + 8) finalLeft = workLeft + 8;
-        if (finalLeft + targetW > workRight - 8) finalLeft = workRight - targetW - 8;
-        if (finalTop < workTop + 8) finalTop = workTop + 8;
-        if (finalTop + targetH > workBottom - 8) finalTop = workBottom - targetH - 8;
-
-        this.Width = targetW;
-        this.Height = targetH;
-        this.Left = finalLeft;
-        this.Top = finalTop;
-
-        // Win32 API SetWindowPos で位置とサイズを同時に完全アトミック同期（SWP_NOSIZE は使用しない！）
-        try
-        {
-            var hwnd = new WindowInteropHelper(this).Handle;
-            if (hwnd != IntPtr.Zero)
-            {
-                int physX = (int)Math.Round(finalLeft * dpiScaleX);
-                int physY = (int)Math.Round(finalTop * dpiScaleY);
-                int physW = (int)Math.Round(targetW * dpiScaleX);
-                int physH = (int)Math.Round(targetH * dpiScaleY);
-                SwiftVolumeNativeMethods.SetWindowPos(hwnd, IntPtr.Zero, physX, physY, physW, physH,
-                    SwiftVolumeNativeMethods.SWP_NOZORDER | SwiftVolumeNativeMethods.SWP_NOACTIVATE);
-            }
-        }
-        catch { }
-    }
-
-    /// <summary>
-    /// 現在のX座標（横位置）を維持したまま、セッション数の変化等に応じてウィンドウの高さとY座標を再計算・同期する。
-    /// </summary>
-    private void UpdateWindowPositionRetainingX()
-    {
-        AdjustPositionOnSizeChanged();
-    }
-
-    private void AdjustPositionOnSizeChanged()
-    {
         var hwnd = new WindowInteropHelper(this).Handle;
-        IntPtr hMonitor = hwnd != IntPtr.Zero
-            ? SwiftVolumeNativeMethods.MonitorFromWindow(hwnd, SwiftVolumeNativeMethods.MONITOR_DEFAULTTONEAREST)
-            : IntPtr.Zero;
-
-        double dpiScaleX = 1.0;
-        double dpiScaleY = 1.0;
-
-        SwiftVolumeNativeMethods.RECT rcMonitor = new()
+        if (hwnd != IntPtr.Zero)
         {
-            Left = 0, Top = 0,
-            Right = (int)SystemParameters.PrimaryScreenWidth,
-            Bottom = (int)SystemParameters.PrimaryScreenHeight
-        };
-        SwiftVolumeNativeMethods.RECT rcWork = new()
-        {
-            Left = 0, Top = 0,
-            Right = (int)SystemParameters.WorkArea.Width,
-            Bottom = (int)SystemParameters.WorkArea.Height
-        };
-
-        if (hMonitor != IntPtr.Zero)
-        {
-            try
-            {
-                if (SwiftVolumeNativeMethods.GetDpiForMonitor(hMonitor, SwiftVolumeNativeMethods.MDT_EFFECTIVE_DPI, out uint dpiX, out uint dpiY) == 0)
-                {
-                    dpiScaleX = dpiX / 96.0;
-                    dpiScaleY = dpiY / 96.0;
-                }
-
-                var mi = new SwiftVolumeNativeMethods.MONITORINFO { cbSize = Marshal.SizeOf<SwiftVolumeNativeMethods.MONITORINFO>() };
-                if (SwiftVolumeNativeMethods.GetMonitorInfo(hMonitor, ref mi))
-                {
-                    rcMonitor = mi.rcMonitor;
-                    rcWork = mi.rcWork;
-                }
-            }
-            catch { }
+            SwiftVolumeNativeMethods.SetWindowPos(hwnd, IntPtr.Zero,
+                (int)Math.Round(left * scaleX), (int)Math.Round(top * scaleY),
+                (int)Math.Round(width * scaleX), (int)Math.Round(height * scaleY),
+                SwiftVolumeNativeMethods.SWP_NOZORDER | SwiftVolumeNativeMethods.SWP_NOACTIVATE);
         }
-
-        double workLeft = rcWork.Left / dpiScaleX;
-        double workTop = rcWork.Top / dpiScaleY;
-        double workRight = rcWork.Right / dpiScaleX;
-        double workBottom = rcWork.Bottom / dpiScaleY;
-        double workAreaH = workBottom - workTop;
-
-        CalculateDesiredDimensions(workAreaH, out double targetW, out double targetH);
-
-        // タスクバーの位置判定
-        bool tbTop = rcWork.Top > rcMonitor.Top;
-        bool tbLeft = rcWork.Left > rcMonitor.Left;
-        bool tbRight = rcWork.Right < rcMonitor.Right;
-
-        double margin = 10.0;
-        double currentLeft = this.Left;
-        double targetTop = this.Top;
-
-        if (tbTop)
-        {
-            // 上部タスクバー: 上端固定で下へ伸ばす
-            targetTop = workTop + margin;
-        }
-        else if (tbLeft || tbRight)
-        {
-            // 左右タスクバー: 画面外に出ないようにクランプ
-            if (targetTop + targetH > workBottom - margin)
-            {
-                targetTop = workBottom - targetH - margin;
-            }
-            if (targetTop < workTop + margin)
-            {
-                targetTop = workTop + margin;
-            }
-        }
-        else
-        {
-            // 下部タスクバー（標準）: 底面をタスクバー上端に固定して上へ伸ばす！
-            targetTop = workBottom - targetH - margin;
-        }
-
-        // 横位置（Left）は現在の Left を維持しつつクランプ
-        if (currentLeft < workLeft + 8) currentLeft = workLeft + 8;
-        if (currentLeft + targetW > workRight - 8) currentLeft = workRight - targetW - 8;
-        if (targetTop < workTop + 8) targetTop = workTop + 8;
-        if (targetTop + targetH > workBottom - 8) targetTop = workBottom - targetH - 8;
-
-        this.Width = targetW;
-        this.Height = targetH;
-        this.Left = currentLeft;
-        this.Top = targetTop;
-
-        // WPFのレイアウトとビジュアルツリーを即時同期（下部フッターの描画ちぎれ・見切れを防止）
-        this.UpdateLayout();
-
-        // Win32 API SetWindowPos で即座にOSレベルのウィンドウ位置とサイズを同期
-        try
-        {
-            if (hwnd != IntPtr.Zero)
-            {
-                int physX = (int)Math.Round(currentLeft * dpiScaleX);
-                int physY = (int)Math.Round(targetTop * dpiScaleY);
-                int physW = (int)Math.Round(targetW * dpiScaleX);
-                int physH = (int)Math.Round(targetH * dpiScaleY);
-                SwiftVolumeNativeMethods.SetWindowPos(hwnd, IntPtr.Zero, physX, physY, physW, physH,
-                    SwiftVolumeNativeMethods.SWP_NOZORDER | SwiftVolumeNativeMethods.SWP_NOACTIVATE);
-            }
-        }
-        catch { }
-    }
-
-    /// <summary>
-    /// Win32 ウィンドウプロシージャフック。
-    /// WPFの非同期レイアウト更新やセッション増加時にウィンドウがタスクバー下部に埋まらないよう、
-    /// WM_WINDOWPOSCHANGING の段階でOSレベルで座標を強制補正する。
-    /// </summary>
-    private IntPtr WndProcHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-    {
-        if (msg == SwiftVolumeNativeMethods.WM_WINDOWPOSCHANGING)
-        {
-            try
-            {
-                var wp = Marshal.PtrToStructure<SwiftVolumeNativeMethods.WINDOWPOS>(lParam);
-
-                if ((wp.flags & SwiftVolumeNativeMethods.SWP_NOMOVE) == 0)
-                {
-                    IntPtr hMonitor = SwiftVolumeNativeMethods.MonitorFromWindow(hwnd, SwiftVolumeNativeMethods.MONITOR_DEFAULTTONEAREST);
-                    if (hMonitor != IntPtr.Zero)
-                    {
-                        var mi = new SwiftVolumeNativeMethods.MONITORINFO { cbSize = Marshal.SizeOf<SwiftVolumeNativeMethods.MONITORINFO>() };
-                        if (SwiftVolumeNativeMethods.GetMonitorInfo(hMonitor, ref mi))
-                        {
-                            bool tbTop = mi.rcWork.Top > mi.rcMonitor.Top;
-                            bool tbLeft = mi.rcWork.Left > mi.rcMonitor.Left;
-                            bool tbRight = mi.rcWork.Right < mi.rcMonitor.Right;
-
-                            double dpiScaleY = 1.0;
-                            if (SwiftVolumeNativeMethods.GetDpiForMonitor(hMonitor, SwiftVolumeNativeMethods.MDT_EFFECTIVE_DPI, out _, out uint dpiY) == 0)
-                            {
-                                dpiScaleY = dpiY / 96.0;
-                            }
-
-                            // SWP_NOSIZE の場合、wp.cy は未定義・ゴミデータになることがあるため、現在の安全な高さを取得
-                            // 直前の更新による縮小サイズを優先するため、ActualHeight より先に this.Height を参照
-                            int currentHeight = wp.cy;
-                            if ((wp.flags & SwiftVolumeNativeMethods.SWP_NOSIZE) != 0 || currentHeight <= 0)
-                            {
-                                double targetLogicalH = this.Height > 0 ? this.Height : (this.ActualHeight > 0 ? this.ActualHeight : 460);
-                                currentHeight = (int)Math.Round(targetLogicalH * dpiScaleY);
-                            }
-
-                            int marginPx = (int)Math.Round(10.0 * dpiScaleY);
-
-                            if (!tbTop && !tbLeft && !tbRight)
-                            {
-                                // 標準タスクバー（下部配置）: ワークエリア下端を超えてタスクバーに埋まらないよう強制補正
-                                int maxBottom = mi.rcWork.Bottom - marginPx;
-                                if (wp.y + currentHeight > maxBottom && currentHeight > 0)
-                                {
-                                    wp.y = Math.Max(mi.rcWork.Top + marginPx, maxBottom - currentHeight);
-                                    Marshal.StructureToPtr(wp, lParam, true);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            catch { }
-        }
-        return IntPtr.Zero;
     }
 
     private void StartFocusMonitor()
@@ -1567,10 +1279,9 @@ public partial class MixerWindow : Window
         int newCount = AppSessionsPanel.Children.Count;
 
         // セッションカード数が増減した場合のみ、現在の横位置（Left）を維持して高さを再計算・配置
-        // （カーソル位置に追従する UpdateWindowPosition() を呼ばないことで、放置時の急な位置飛びや下端のちぎれを防止）
         if (this.IsVisible && prevCount != newCount)
         {
-            UpdateWindowPositionRetainingX();
+            UpdateWindowPosition();
         }
     }
 
@@ -2100,22 +1811,8 @@ public partial class MixerWindow : Window
             .Where(dev => dev.Id != _currentOutputDevice?.Id)
             .ToList();
 
-        // 展開時のウィンドウサイズを他デバイス数に合わせて正しく調整
-        double targetW = Math.Min(370 + (nonDefaultDevices.Count * 280), SystemParameters.WorkArea.Width - 24);
-        if (Math.Abs(this.Width - targetW) > 1.0)
-        {
-            this.Width = targetW;
-            if (_preExpandLeft.HasValue)
-            {
-                double currentRight = _preExpandLeft.Value + 370;
-                double newLeft = Math.Max(SystemParameters.WorkArea.Left + 8, currentRight - targetW);
-                this.Left = newLeft;
-            }
-            else
-            {
-                UpdateWindowPosition();
-            }
-        }
+        if (IsVisible && _isExpanded)
+            UpdateWindowPosition();
 
         var sessionTasks = new Dictionary<string, Task<List<SafeAudioSession>>>();
         foreach (var dev in nonDefaultDevices)
@@ -2433,38 +2130,11 @@ public partial class MixerWindow : Window
         ExpandedPanel.Visibility = _isExpanded ? Visibility.Visible : Visibility.Collapsed;
         ExpandButton.Foreground = (System.Windows.Media.Brush)FindResource(_isExpanded ? "AccentTextFillColorPrimaryBrush" : "TextFillColorPrimaryBrush");
 
+        UpdateWindowPosition();
         if (_isExpanded)
         {
-            if (!_preExpandLeft.HasValue)
-            {
-                _preExpandLeft = this.Left;
-            }
-
-            double otherDevsCount = Math.Max(0, _outputDevices.Count - 1);
-            double targetW = Math.Min(370 + (otherDevsCount * 280), SystemParameters.WorkArea.Width - 24);
-            this.Width = targetW;
-
-            // 右端位置を保持して左側に展開
-            double currentRight = _preExpandLeft.Value + 370;
-            double newLeft = currentRight - targetW;
-            double workLeft = SystemParameters.WorkArea.Left + 8;
-            if (newLeft < workLeft) newLeft = workLeft;
-            this.Left = newLeft;
-
             _ = RefreshExpandedDevicesAsync();
             SanmiToys.Core.Helpers.UiAnimationHelper.AnimateSlideFade(ExpandedPanel, offsetX: -14, offsetY: 0, durationMs: 210);
-        }
-        else
-        {
-            this.Width = 370;
-            if (_preExpandLeft.HasValue)
-            {
-                this.Left = _preExpandLeft.Value;
-            }
-            else
-            {
-                UpdateWindowPosition();
-            }
         }
         SanmiToys.Core.Helpers.UiAnimationHelper.AnimatePop(ExpandButton, fromScale: 0.85, durationMs: 190);
     }
