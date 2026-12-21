@@ -9,7 +9,9 @@ public enum IslandAlertType
     CriticalBattery,
     CpuTemperature,
     GpuTemperature,
-    MemoryUsage
+    MemoryUsage,
+    ChargingStarted,
+    ChargingStopped
 }
 
 public class IslandAlertInfo

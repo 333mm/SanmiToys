@@ -29,12 +29,36 @@ public partial class App : System.Windows.Application
     {
 
         bool isScreenshotMode = Array.Exists(e.Args, a => a.Equals("--capture-screenshots", StringComparison.OrdinalIgnoreCase));
+        bool isElevatedRestart = Array.Exists(e.Args, a => a.Equals(SanmiToys.Core.Helpers.ElevationHelper.ElevatedRestartArg, StringComparison.OrdinalIgnoreCase));
+
+        string? initialNavigateModule = null;
+        for (int i = 0; i < e.Args.Length - 1; i++)
+        {
+            if (e.Args[i].Equals(SanmiToys.Core.Helpers.ElevationHelper.NavigateArgPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                initialNavigateModule = e.Args[i + 1];
+                break;
+            }
+        }
 
         const string mutexName = @"Local\SanmiToys_SingleInstance_Mutex";
         try
         {
-            _mutex = new Mutex(true, mutexName, out bool createdNew);
-            _hasMutexOwnership = createdNew;
+            // 管理者権限への再起動直後は旧プロセスの終了・ミューテックス解放を最大 3 秒待機
+            int maxRetries = isElevatedRestart ? 30 : 1;
+            for (int attempt = 0; attempt < maxRetries; attempt++)
+            {
+                _mutex = new Mutex(true, mutexName, out bool createdNew);
+                _hasMutexOwnership = createdNew;
+                if (_hasMutexOwnership) break;
+
+                _mutex.Dispose();
+                _mutex = null;
+                if (attempt + 1 < maxRetries)
+                {
+                    Thread.Sleep(100);
+                }
+            }
         }
         catch
         {
@@ -48,6 +72,38 @@ public partial class App : System.Windows.Application
             return;
         }
 #endif
+
+        // 管理者権限再起動時に旧プロセスを安全かつ即座に終了（Mutex 解放含む）
+        SanmiToys.Core.Helpers.ElevationHelper.RequestGracefulShutdownForRestart = () =>
+        {
+            Dispatcher.Invoke(() =>
+            {
+                SettingsService.Instance.Flush();
+                try
+                {
+                    if (_hasMutexOwnership && _mutex != null)
+                    {
+                        _mutex.ReleaseMutex();
+                        _mutex.Dispose();
+                        _mutex = null;
+                        _hasMutexOwnership = false;
+                    }
+                }
+                catch { }
+
+                if (_mainWindow != null)
+                {
+                    _mainWindow.ExitApplication();
+                }
+                else
+                {
+                    Shutdown();
+                }
+            });
+        };
+
+        // 管理者権限で起動した場合、管理者自動起動タスク（タスクスケジューラ）を自動同期
+        StartupManager.SyncElevatedAutoStartIfAdmin();
 
         // アプリ全体のグローバル例外ハンドラー（エラーコード表示＆コピー対応＆ログファイル出力）
         AppDomain.CurrentDomain.UnhandledException += (s, args) =>
@@ -141,9 +197,14 @@ public partial class App : System.Windows.Application
         _mainWindow = new MainWindow(_modules);
 
         bool startMinimized = e.Args.Length > 0 && e.Args[0] == "--minimized";
-        if (!startMinimized || isScreenshotMode)
+        if (!startMinimized || isScreenshotMode || isElevatedRestart)
         {
             _mainWindow.ShowWindow();
+            if (!string.IsNullOrWhiteSpace(initialNavigateModule))
+            {
+                string navTarget = initialNavigateModule;
+                Dispatcher.InvokeAsync(() => _mainWindow?.NavigateToModule(navTarget), System.Windows.Threading.DispatcherPriority.Loaded);
+            }
         }
 
         // 各モジュールの初期化と起動を設定に従ってUIスレッド上で確実に実行
@@ -151,7 +212,8 @@ public partial class App : System.Windows.Application
         {
             try
             {
-                foreach (var module in _modules)
+                // 各モジュールの非同期初期化を並列実行して起動時間を短縮
+                var initTasks = _modules.Select(async module =>
                 {
                     try
                     {
@@ -161,9 +223,14 @@ public partial class App : System.Windows.Application
                     {
                         AppLogger.Error("Host", $"Module initialization error: {module.Name}", ex);
                     }
-                }
+                }).ToArray();
+                await Task.WhenAll(initTasks);
 
                 _mainWindow?.RefreshDashboardState();
+
+                // 起動直後の不要な初期化割り当てメモリをバックグラウンドでトリムし、長時間稼働時の定期トリムを開始
+                SanmiToys.Core.Helpers.MemoryTrimHelper.TrimWorkingSetDelayed(5000);
+                SanmiToys.Core.Helpers.MemoryTrimHelper.StartPeriodicIdleTrim();
 
                 if (isScreenshotMode && _mainWindow != null)
                 {
@@ -204,27 +271,23 @@ public partial class App : System.Windows.Application
 
     private static void OnGlobalScrollViewerPreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (sender is ScrollViewer sv && !e.Handled)
+        if (sender is ScrollViewer sv && !e.Handled && e.Delta != 0)
         {
+            // 精密タッチパッドや高解像度ホイールでも自然なスクロール量になるよう e.Delta に比例計算
+            double step = -e.Delta * 0.4;
+
             // 水平スクロール（Shiftキー押下時、または水平スクロールバーのみの場合）
             if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) || (sv.ScrollableHeight == 0 && sv.ScrollableWidth > 0))
             {
-                if (e.Delta < 0)
-                {
-                    sv.ScrollToHorizontalOffset(sv.HorizontalOffset + 48);
-                }
-                else
-                {
-                    sv.ScrollToHorizontalOffset(Math.Max(0, sv.HorizontalOffset - 48));
-                }
+                double newH = Math.Clamp(sv.HorizontalOffset + step, 0, sv.ScrollableWidth);
+                sv.ScrollToHorizontalOffset(newH);
                 e.Handled = true;
             }
             else if (sv.ScrollableHeight > 0)
             {
                 // 縦スクロール
-                double scrollDelta = e.Delta > 0 ? -48 : 48;
-                double newOffset = Math.Clamp(sv.VerticalOffset + scrollDelta, 0, sv.ScrollableHeight);
-                sv.ScrollToVerticalOffset(newOffset);
+                double newV = Math.Clamp(sv.VerticalOffset + step, 0, sv.ScrollableHeight);
+                sv.ScrollToVerticalOffset(newV);
                 e.Handled = true;
             }
         }
@@ -232,6 +295,8 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        SanmiToys.Core.Helpers.MemoryTrimHelper.StopPeriodicIdleTrim();
+        SettingsService.Instance.Flush();
         FreezeWatchdogService.Stop();
         AppLogger.Info("Host", "SanmiToys shutting down cleanly.");
 

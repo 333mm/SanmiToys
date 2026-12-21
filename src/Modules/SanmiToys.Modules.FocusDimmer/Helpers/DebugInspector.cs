@@ -196,7 +196,7 @@ public class DebugInspector : IDisposable
         var candidateWindows = new List<WindowData>();
         int count = 0;
 
-        uint selfPid = (uint)Process.GetCurrentProcess().Id;
+        uint selfPid = (uint)Environment.ProcessId;
 
         FocusDimmerNativeMethods.EnumWindows((hwnd, lParam) =>
         {

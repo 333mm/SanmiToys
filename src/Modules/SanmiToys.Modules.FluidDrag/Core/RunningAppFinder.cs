@@ -26,7 +26,7 @@ public static class RunningAppFinder
     {
         var list = new List<RunningAppInfo>();
         var seenProcesses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        int currentPid = Process.GetCurrentProcess().Id;
+        int currentPid = Environment.ProcessId;
 
         EnumWindows((hwnd, lParam) =>
         {

@@ -8,14 +8,12 @@
              mc:Ignorable="d" 
              d:DesignHeight="1300" d:DesignWidth="800">
     <UserControl.Resources>
-        <!-- スタイリッシュな物理マウスアイコン (Geometry) -->
+        <!-- スタイリッシュな物理マウスアイコン -->
         <Geometry x:Key="MouseIconGeometry">
             F1 M 6,1 C 3.24,1 1,3.24 1,6 L 1,10 C 1,12.76 3.24,15 6,15 C 8.76,15 11,12.76 11,10 L 11,6 C 11,3.24 8.76,1 6,1 Z M 6,2.2 C 8.1,2.2 9.8,3.9 9.8,6 L 9.8,10 C 9.8,12.1 8.1,13.8 6,13.8 C 3.9,13.8 2.2,12.1 2.2,10 L 2.2,6 C 2.2,3.9 3.9,2.2 6,2.2 Z M 5.4,3.5 C 5.4,3.17 5.67,2.9 6,2.9 C 6.33,2.9 6.6,3.17 6.6,3.5 L 6.6,5.8 C 6.6,6.13 6.33,6.4 6,6.4 C 5.67,6.4 5.4,6.13 5.4,5.8 Z
         </Geometry>
 
-
-
-        <!-- モニター配置画面の右側用: チェックボックス本体を右端に配置して左右対称に整列するスタイル -->
+        <!-- モニター配置画面の右側用チェックボックス -->
         <Style x:Key="RightAlignedCheckBoxStyle" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
             <Setter Property="Template">
                 <Setter.Value>
@@ -124,7 +122,7 @@
         </Style>
     </UserControl.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,24">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,28">
         <StackPanel MaxWidth="860" HorizontalAlignment="Stretch">
 
             <!-- Header Card -->
@@ -133,7 +131,7 @@
                     BorderThickness="1"
                     CornerRadius="12"
                     Padding="20,16"
-                    Margin="0,0,0,20">
+                    Margin="0,0,0,22">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -149,616 +147,710 @@
                         <ui:SymbolIcon Symbol="Glance24" FontSize="22" Foreground="#0078D4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
 
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
                         <TextBlock Text="{loc:Loc OmniGlance_Name}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0"/>
+                        <TextBlock Text="{loc:Loc OmniGlance_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
 
                     <ui:ToggleSwitch Grid.Column="2" x:Name="EnableSwitch" Checked="OnEnableChanged" Unchecked="OnEnableChanged" VerticalAlignment="Center"/>
                 </Grid>
             </Border>
 
-            <!-- 配置とスタイル設定 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,12,0,8">
-                <ui:SymbolIcon Symbol="WindowApps24" FontSize="16" Foreground="#0078D4" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc OmniGlance_LayoutSection}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <!-- 表示モード -->
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_DisplayMode}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_DisplayMode_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal">
-                    <RadioButton x:Name="HorizontalModeRadio" Content="{loc:Loc OmniGlance_Mode_Horizontal}" GroupName="IslandOrientationGroup" Margin="0,0,16,0" Checked="OnOrientationChanged"/>
-                    <RadioButton x:Name="VerticalModeRadio" Content="{loc:Loc OmniGlance_Mode_Vertical}" GroupName="IslandOrientationGroup" Checked="OnOrientationChanged"/>
-                </StackPanel>
-            </ui:CardControl>
-
-            <!-- カラーモード -->
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_ColorMode}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_ColorMode_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal">
-                    <RadioButton x:Name="ColorModeRadio" Content="{loc:Loc OmniGlance_Color_Accent}" GroupName="IslandColorModeGroup" Margin="0,0,16,0" Checked="OnColorModeChanged"/>
-                    <RadioButton x:Name="MonochromeModeRadio" Content="{loc:Loc OmniGlance_Color_Monochrome}" GroupName="IslandColorModeGroup" Checked="OnColorModeChanged"/>
-                </StackPanel>
-            </ui:CardControl>
-
-            <!-- バッジ背景の表示 -->
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_BadgeBackground}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_BadgeBackground_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="ShowBadgeBackgroundSwitch" Checked="OnShowBadgeBackgroundChanged" Unchecked="OnShowBadgeBackgroundChanged"/>
-            </ui:CardControl>
-
-            <!-- 表示モニター -->
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_TargetMonitor}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_TargetMonitor_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ComboBox x:Name="MonitorComboBox" Width="260" SelectionChanged="OnMonitorSelectionChanged"/>
-            </ui:CardControl>
-
-            <!-- 配置位置 -->
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_Position}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_Position_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,4">
-                    <!-- モニター画面ベゼル (PCディスプレイ風フレーム) -->
-                    <Border Width="260" Height="130"
-                            Background="#111214"
-                            BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                            BorderThickness="1.5"
-                            CornerRadius="8"
-                            Padding="10,8">
-                        <Grid>
-                            <!-- 横モード用配置 (3列×2行) -->
-                            <Grid x:Name="HorizontalSlotsGrid" Visibility="Visible">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="*"/>
-                                    <RowDefinition Height="*"/>
-                                </Grid.RowDefinitions>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <CheckBox Grid.Row="0" Grid.Column="0" x:Name="SlotH_StartStart" Content="{loc:Loc OmniGlance_Slot_TopLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,2,0,0" Click="OnSlotCheckboxClicked"/>
-                                <CheckBox Grid.Row="0" Grid.Column="1" x:Name="SlotH_CenterStart" Content="{loc:Loc OmniGlance_Slot_TopCenter}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0" Click="OnSlotCheckboxClicked"/>
-                                <CheckBox Grid.Row="0" Grid.Column="2" x:Name="SlotH_EndStart" Content="{loc:Loc OmniGlance_Slot_TopRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0" Click="OnSlotCheckboxClicked"/>
-                                <CheckBox Grid.Row="1" Grid.Column="0" x:Name="SlotH_StartEnd" Content="{loc:Loc OmniGlance_Slot_BottomLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="2,0,0,2" Click="OnSlotCheckboxClicked"/>
-                                <CheckBox Grid.Row="1" Grid.Column="1" x:Name="SlotH_CenterEnd" Content="{loc:Loc OmniGlance_Slot_BottomCenter}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,2" Click="OnSlotCheckboxClicked"/>
-                                <CheckBox Grid.Row="1" Grid.Column="2" x:Name="SlotH_EndEnd" Content="{loc:Loc OmniGlance_Slot_BottomRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,2" Click="OnSlotCheckboxClicked"/>
-                            </Grid>
-
-                            <!-- 縦モード用配置 (2列×3行) -->
-                            <Grid x:Name="VerticalSlotsGrid" Visibility="Collapsed">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="*"/>
-                                    <RowDefinition Height="*"/>
-                                    <RowDefinition Height="*"/>
-                                </Grid.RowDefinitions>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <CheckBox Grid.Row="0" Grid.Column="0" x:Name="SlotV_StartStart" Content="{loc:Loc OmniGlance_Slot_TopLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,2,0,0" Click="OnSlotCheckboxClicked"/>
-                                <CheckBox Grid.Row="1" Grid.Column="0" x:Name="SlotV_StartCenter" Content="{loc:Loc OmniGlance_Slot_Left}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0" Click="OnSlotCheckboxClicked"/>
-                                <CheckBox Grid.Row="2" Grid.Column="0" x:Name="SlotV_StartEnd" Content="{loc:Loc OmniGlance_Slot_BottomLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="2,0,0,2" Click="OnSlotCheckboxClicked"/>
-                                <CheckBox Grid.Row="0" Grid.Column="1" x:Name="SlotV_EndStart" Content="{loc:Loc OmniGlance_Slot_TopRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0" Click="OnSlotCheckboxClicked"/>
-                                <CheckBox Grid.Row="1" Grid.Column="1" x:Name="SlotV_EndCenter" Content="{loc:Loc OmniGlance_Slot_Right}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0" Click="OnSlotCheckboxClicked"/>
-                                <CheckBox Grid.Row="2" Grid.Column="1" x:Name="SlotV_EndEnd" Content="{loc:Loc OmniGlance_Slot_BottomRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,2" Click="OnSlotCheckboxClicked"/>
-                            </Grid>
-                        </Grid>
-                    </Border>
-                    <!-- モニタースタンド (支柱 & 台座) -->
-                    <StackPanel HorizontalAlignment="Center">
-                        <Border Width="18" Height="7" Background="#26282E" HorizontalAlignment="Center"/>
-                        <Border Width="68" Height="4" Background="#34363F" CornerRadius="2" HorizontalAlignment="Center"/>
-                    </StackPanel>
-                </StackPanel>
-            </ui:CardControl>
-
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_LockPosition}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_LockPosition_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="LockPositionSwitch" Checked="OnLockPositionChanged" Unchecked="OnLockPositionChanged"/>
-            </ui:CardControl>
-
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_AlwaysOnTop}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_AlwaysOnTop_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="AlwaysOnTopSwitch" Checked="OnAlwaysOnTopChanged" Unchecked="OnAlwaysOnTopChanged"/>
-            </ui:CardControl>
-
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_AllowTaskbarPlacement}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_AllowTaskbarPlacement_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="AllowTaskbarPlacementSwitch" Checked="OnAllowTaskbarPlacementChanged" Unchecked="OnAllowTaskbarPlacementChanged"/>
-            </ui:CardControl>
-
-            <!-- 表示倍率 (スケール) -->
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_Scale}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_Scale_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Slider x:Name="ScaleSlider" Minimum="70" Maximum="150" Value="120" Width="160" Margin="0,0,12,0" ValueChanged="OnScaleChanged" VerticalAlignment="Center"/>
-                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="8,3" MinWidth="52">
-                        <TextBlock x:Name="ScaleText" Text="120%" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                    </Border>
-                </StackPanel>
-            </ui:CardControl>
-
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_AutoExpand}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_AutoExpand_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="AutoExpandSwitch" Checked="OnAutoExpandChanged" Unchecked="OnAutoExpandChanged"/>
-            </ui:CardControl>
-
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_ClickThrough}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_ClickThrough_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="ClickThroughSwitch" Checked="OnClickThroughChanged" Unchecked="OnClickThroughChanged"/>
-            </ui:CardControl>
-
-            <ui:CardControl Margin="0,0,0,16">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_Opacity}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_Opacity_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Slider x:Name="OpacitySlider" Minimum="0" Maximum="100" Width="160" Margin="0,0,12,0" ValueChanged="OnOpacityChanged" VerticalAlignment="Center"/>
-                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="8,3" MinWidth="52">
-                        <TextBlock x:Name="OpacityText" Text="95%" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                    </Border>
-                </StackPanel>
-            </ui:CardControl>
-
-            <!-- 表示コンテンツ項目 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,12,0,8">
-                <ui:SymbolIcon Symbol="AppGeneric24" FontSize="16" Foreground="#0078D4" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc OmniGlance_ContentSection}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_ShowClock}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_ShowClock_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="ShowClockSwitch" Checked="OnShowClockChanged" Unchecked="OnShowClockChanged"/>
-            </ui:CardControl>
-
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_ShowPerf}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_ShowPerf_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="ShowPerfSwitch" Checked="OnShowPerfChanged" Unchecked="OnShowPerfChanged"/>
-            </ui:CardControl>
-
-            <!-- パフォーマンスモニタ子オプション (CPU / GPU / RAM / マシン消費電力) -->
-            <Border x:Name="PerfSubOptionsPanel"
-                    Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            <!-- ハードウェア温度センサー精度 & 管理者権限自動起動バナー -->
+            <Border x:Name="AdminSensorBanner"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="8"
+                    CornerRadius="10"
                     Padding="16,12"
-                    Margin="16,0,0,8">
+                    Margin="0,0,0,20">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <ui:SymbolIcon x:Name="AdminBannerIcon"
+                                   Symbol="ShieldError24"
+                                   FontSize="20"
+                                   Foreground="#F59E0B"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,12,0"/>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock x:Name="AdminBannerTitle"
+                                   Text="{loc:Loc OmniGlance_AdminSensor_NeededTitle}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                        <TextBlock x:Name="AdminBannerDesc"
+                                   Text="{loc:Loc OmniGlance_AdminSensor_NeededDesc}"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   Margin="0,2,0,0"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <ui:Button Grid.Column="2"
+                               x:Name="RestartAsAdminBtn"
+                               Content="{loc:Loc OmniGlance_AdminSensor_RestartBtn}"
+                               Icon="{ui:SymbolIcon Shield24}"
+                               Appearance="Primary"
+                               VerticalAlignment="Center"
+                               Click="OnRestartAsAdminClicked"/>
+                </Grid>
+            </Border>
+
+            <!-- Section 1: タスクバー・トレイ表示 -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
+                <ui:SymbolIcon Symbol="Desktop24" FontSize="15" Foreground="#0078D4" Margin="0,0,8,0"/>
+                <TextBlock Text="{loc:Loc OmniGlance_Tray_Section}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            </StackPanel>
+
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="0,0,0,22">
                 <StackPanel>
-                    <TextBlock Text="{loc:Loc OmniGlance_PerfSubOptions_Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,8"/>
-
-                    <!-- CPU 使用率 -->
-                    <Grid Margin="0,4">
+                    <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ui:SymbolIcon Symbol="DeveloperBoard20" FontSize="14" Foreground="#FFB900" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="{loc:Loc OmniGlance_ShowCpu}" FontWeight="Medium" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_Tray_Enable}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_Tray_Enable_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <CheckBox Grid.Column="1" x:Name="ShowCpuCheckBox" Checked="OnPerfSubOptionChanged" Unchecked="OnPerfSubOptionChanged" VerticalAlignment="Center"/>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="EnableTrayIconsSwitch" VerticalAlignment="Center" Checked="OnEnableTrayIconsChanged" Unchecked="OnEnableTrayIconsChanged"/>
                     </Grid>
 
-                    <!-- GPU 使用率 -->
-                    <Grid Margin="0,4">
+                    <!-- 子設定: タスクトレイ詳細 -->
+                    <Border x:Name="TraySubOptionsPanel"
+                            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,1,0,0"
+                            CornerRadius="0,0,10,10"
+                            Padding="24,14,18,14"
+                            Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc OmniGlance_Tray_ItemsHeader}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,8"/>
+                            <StackPanel x:Name="TrayOrderItemsPanel"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Section 2: オーバーレイ・ボックス表示（独立トグル） -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
+                <ui:SymbolIcon Symbol="WindowApps24" FontSize="15" Foreground="#0078D4" Margin="0,0,8,0"/>
+                <TextBlock Text="{loc:Loc OmniGlance_Overlay_Section}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            </StackPanel>
+
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="0,0,0,22">
+                <Grid Margin="18,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Text="{loc:Loc OmniGlance_Overlay_Enable}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                        <TextBlock Text="{loc:Loc OmniGlance_Overlay_Enable_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <ui:ToggleSwitch Grid.Column="1" x:Name="EnableOverlaySwitch" VerticalAlignment="Center" Checked="OnEnableOverlayChanged" Unchecked="OnEnableOverlayChanged"/>
+                </Grid>
+            </Border>
+
+            <!-- オーバーレイ・ボックス詳細設定（EnableOverlay が ON のときのみ表示） -->
+            <StackPanel x:Name="OverlayOptionsPanel">
+
+            <!-- Section 2-1: 外観とスタイル -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
+                <ui:SymbolIcon Symbol="Color24" FontSize="15" Foreground="#0078D4" Margin="0,0,8,0"/>
+                <TextBlock Text="{loc:Loc OmniGlance_AppearanceSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            </StackPanel>
+
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="0,0,0,22">
+                <StackPanel>
+                    <!-- 表示モード -->
+                    <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ui:SymbolIcon Symbol="WindowDevTools20" FontSize="14" Foreground="#70B0FF" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="{loc:Loc OmniGlance_ShowGpu}" FontWeight="Medium" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_DisplayMode}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_DisplayMode_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <CheckBox Grid.Column="1" x:Name="ShowGpuCheckBox" Checked="OnPerfSubOptionChanged" Unchecked="OnPerfSubOptionChanged" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <RadioButton x:Name="HorizontalModeRadio" Content="{loc:Loc OmniGlance_Mode_Horizontal}" GroupName="IslandOrientationGroup" Margin="0,0,16,0" Checked="OnOrientationChanged"/>
+                            <RadioButton x:Name="VerticalModeRadio" Content="{loc:Loc OmniGlance_Mode_Vertical}" GroupName="IslandOrientationGroup" Margin="0,0,16,0" Checked="OnOrientationChanged"/>
+                            <RadioButton x:Name="BoxModeRadio" Content="{loc:Loc OmniGlance_Mode_Box}" GroupName="IslandOrientationGroup" Checked="OnOrientationChanged"/>
+                        </StackPanel>
                     </Grid>
 
-                    <!-- RAM 使用率 -->
-                    <Grid Margin="0,4">
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- カラーモード -->
+                    <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ui:SymbolIcon Symbol="Ram20" FontSize="14" Foreground="#26E07F" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="{loc:Loc OmniGlance_ShowRam}" FontWeight="Medium" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_ColorMode}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_ColorMode_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <CheckBox Grid.Column="1" x:Name="ShowRamCheckBox" Checked="OnPerfSubOptionChanged" Unchecked="OnPerfSubOptionChanged" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <RadioButton x:Name="ColorModeRadio" Content="{loc:Loc OmniGlance_Color_Accent}" GroupName="IslandColorModeGroup" Margin="0,0,16,0" Checked="OnColorModeChanged"/>
+                            <RadioButton x:Name="MonochromeModeRadio" Content="{loc:Loc OmniGlance_Color_Monochrome}" GroupName="IslandColorModeGroup" Checked="OnColorModeChanged"/>
+                        </StackPanel>
                     </Grid>
 
-                    <!-- マシン消費電力 -->
-                    <Grid Margin="0,4">
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- バッジ背景の表示 -->
+                    <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ui:SymbolIcon Symbol="Flash20" FontSize="14" Foreground="#F58220" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="{loc:Loc OmniGlance_ShowPower}" FontWeight="Medium" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_BadgeBackground}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_BadgeBackground_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <CheckBox Grid.Column="1" x:Name="ShowPowerCheckBox" Checked="OnPerfSubOptionChanged" Unchecked="OnPerfSubOptionChanged" VerticalAlignment="Center"/>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="ShowBadgeBackgroundSwitch" VerticalAlignment="Center" Checked="OnShowBadgeBackgroundChanged" Unchecked="OnShowBadgeBackgroundChanged"/>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- 表示倍率 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_Scale}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_Scale_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Slider x:Name="ScaleSlider" Minimum="70" Maximum="150" Value="120" Width="150" Margin="0,0,12,0" ValueChanged="OnScaleChanged" VerticalAlignment="Center"/>
+                            <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3" MinWidth="54">
+                                <TextBlock x:Name="ScaleText" Text="120%" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- 不透明度 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_Opacity}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_Opacity_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Slider x:Name="OpacitySlider" Minimum="0" Maximum="100" Width="150" Margin="0,0,12,0" ValueChanged="OnOpacityChanged" VerticalAlignment="Center"/>
+                            <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3" MinWidth="54">
+                                <TextBlock x:Name="OpacityText" Text="95%" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            </Border>
+                        </StackPanel>
                     </Grid>
                 </StackPanel>
             </Border>
 
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_ShowBattery}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_ShowBattery_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="ShowBatterySwitch" Checked="OnShowBatteryChanged" Unchecked="OnShowBatteryChanged"/>
-            </ui:CardControl>
+            <!-- Section 3: 配置とウィンドウ動作 -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
+                <ui:SymbolIcon Symbol="WindowApps24" FontSize="15" Foreground="#0078D4" Margin="0,0,8,0"/>
+                <TextBlock Text="{loc:Loc OmniGlance_PlacementSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            </StackPanel>
 
-            <!-- バッテリー子オプション (現在表示可能なデバイス一覧) -->
-            <Border x:Name="BatterySubOptionsPanel"
-                    Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="16,12"
-                    Margin="16,0,0,16">
+                    CornerRadius="10"
+                    Margin="0,0,0,22">
                 <StackPanel>
-                    <TextBlock Text="{loc:Loc OmniGlance_BatterySubOptions_Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,8"/>
+                    <!-- 表示モニター -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_TargetMonitor}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_TargetMonitor_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" x:Name="MonitorComboBox" Width="250" VerticalAlignment="Center" SelectionChanged="OnMonitorSelectionChanged"/>
+                    </Grid>
 
-                    <TextBlock x:Name="NoDevicesDetectedText"
-                               Text="{loc:Loc OmniGlance_NoDevicesDetected}"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                               FontSize="12"
-                               FontStyle="Italic"
-                               Visibility="Collapsed"
-                               Margin="0,4"/>
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
 
-                    <ItemsControl x:Name="BatterySubOptionsItemsControl">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                         <Grid Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center">
-                                            <Path Data="{StaticResource MouseIconGeometry}"
-                                                  Width="9.5" Height="12.5"
-                                                  Stretch="Uniform"
-                                                  VerticalAlignment="Center"
-                                                  HorizontalAlignment="Center">
-                                                <Path.Style>
-                                                    <Style TargetType="Path">
-                                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                                        <Setter Property="Fill" Value="#4CC2FF"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsMouse}" Value="True">
-                                                                <Setter Property="Visibility" Value="Visible"/>
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding IsCriticalBattery}" Value="True">
-                                                                <Setter Property="Fill" Value="#FF4D4F"/>
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding IsLowBattery}" Value="True">
-                                                                <Setter Property="Fill" Value="#FFA940"/>
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding IsCharging}" Value="True">
-                                                                <Setter Property="Fill" Value="#52C41A"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Path.Style>
-                                            </Path>
-                                            <ui:SymbolIcon Symbol="{Binding Symbol}" FontSize="15" VerticalAlignment="Center">
-                                                <ui:SymbolIcon.Style>
-                                                    <Style TargetType="ui:SymbolIcon">
-                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                        <Setter Property="Foreground" Value="#4CC2FF"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsMouse}" Value="True">
-                                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding IsCriticalBattery}" Value="True">
-                                                                <Setter Property="Foreground" Value="#FF4D4F"/>
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding IsLowBattery}" Value="True">
-                                                                <Setter Property="Foreground" Value="#FFA940"/>
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding IsCharging}" Value="True">
-                                                                <Setter Property="Foreground" Value="#52C41A"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </ui:SymbolIcon.Style>
-                                            </ui:SymbolIcon>
-                                        </Grid>
-                                        <TextBlock Text="{Binding Name}" FontWeight="Medium" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-                                        <!-- 充電中バッジ -->
-                                        <Border Margin="6,0,0,0"
-                                                Padding="4,1"
-                                                Background="#2052C41A"
-                                                BorderBrush="#5552C41A"
-                                                BorderThickness="1"
-                                                CornerRadius="3"
-                                                VerticalAlignment="Center">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsCharging}" Value="True">
-                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <TextBlock Text="{loc:Loc OmniGlance_Battery_Charging}"
-                                                       FontSize="9"
-                                                       FontWeight="Bold"
-                                                       Foreground="#52C41A"
-                                                       VerticalAlignment="Center"/>
-                                        </Border>
-                                        <TextBlock Text="{Binding BatteryText}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                    <CheckBox Grid.Column="1"
-                                              IsChecked="{Binding IsOptionEnabled}"
-                                              Tag="{Binding Id}"
-                                              Checked="OnBatteryDeviceOptionChanged"
-                                              Unchecked="OnBatteryDeviceOptionChanged"
-                                              VerticalAlignment="Center"/>
+                    <!-- 表示位置 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_Position}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_Position_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Border Width="250" Height="126"
+                                    Background="#111214"
+                                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                                    BorderThickness="1.5"
+                                    CornerRadius="8"
+                                    Padding="10,8">
+                                <Grid>
+                                    <!-- 横モード用配置 -->
+                                    <Grid x:Name="HorizontalSlotsGrid" Visibility="Visible">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Grid.Row="0" Grid.Column="0" x:Name="SlotH_StartStart" Content="{loc:Loc OmniGlance_Slot_TopLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,2,0,0" Click="OnSlotCheckboxClicked"/>
+                                        <CheckBox Grid.Row="0" Grid.Column="1" x:Name="SlotH_CenterStart" Content="{loc:Loc OmniGlance_Slot_TopCenter}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0" Click="OnSlotCheckboxClicked"/>
+                                        <CheckBox Grid.Row="0" Grid.Column="2" x:Name="SlotH_EndStart" Content="{loc:Loc OmniGlance_Slot_TopRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0" Click="OnSlotCheckboxClicked"/>
+                                        <CheckBox Grid.Row="1" Grid.Column="0" x:Name="SlotH_StartEnd" Content="{loc:Loc OmniGlance_Slot_BottomLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="2,0,0,2" Click="OnSlotCheckboxClicked"/>
+                                        <CheckBox Grid.Row="1" Grid.Column="1" x:Name="SlotH_CenterEnd" Content="{loc:Loc OmniGlance_Slot_BottomCenter}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,2" Click="OnSlotCheckboxClicked"/>
+                                        <CheckBox Grid.Row="1" Grid.Column="2" x:Name="SlotH_EndEnd" Content="{loc:Loc OmniGlance_Slot_BottomRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,2" Click="OnSlotCheckboxClicked"/>
+                                    </Grid>
+
+                                    <!-- 縦モード用配置 -->
+                                    <Grid x:Name="VerticalSlotsGrid" Visibility="Collapsed">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Grid.Row="0" Grid.Column="0" x:Name="SlotV_StartStart" Content="{loc:Loc OmniGlance_Slot_TopLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,2,0,0" Click="OnSlotCheckboxClicked"/>
+                                        <CheckBox Grid.Row="1" Grid.Column="0" x:Name="SlotV_StartCenter" Content="{loc:Loc OmniGlance_Slot_Left}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0" Click="OnSlotCheckboxClicked"/>
+                                        <CheckBox Grid.Row="2" Grid.Column="0" x:Name="SlotV_StartEnd" Content="{loc:Loc OmniGlance_Slot_BottomLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="2,0,0,2" Click="OnSlotCheckboxClicked"/>
+                                        <CheckBox Grid.Row="0" Grid.Column="1" x:Name="SlotV_EndStart" Content="{loc:Loc OmniGlance_Slot_TopRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0" Click="OnSlotCheckboxClicked"/>
+                                        <CheckBox Grid.Row="1" Grid.Column="1" x:Name="SlotV_EndCenter" Content="{loc:Loc OmniGlance_Slot_Right}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0" Click="OnSlotCheckboxClicked"/>
+                                        <CheckBox Grid.Row="2" Grid.Column="1" x:Name="SlotV_EndEnd" Content="{loc:Loc OmniGlance_Slot_BottomRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,2" Click="OnSlotCheckboxClicked"/>
+                                    </Grid>
+
+                                    <!-- ボックスモード用配置 -->
+                                    <Grid x:Name="BoxSlotsGrid" Visibility="Collapsed">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Grid.Row="0" Grid.Column="0" x:Name="SlotB_StartStart" Content="{loc:Loc OmniGlance_Slot_TopLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,2,0,0" Click="OnSlotCheckboxClicked"/>
+                                        <CheckBox Grid.Row="0" Grid.Column="1" x:Name="SlotB_CenterStart" Content="{loc:Loc OmniGlance_Slot_TopCenter}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0" Click="OnSlotCheckboxClicked"/>
+                                        <CheckBox Grid.Row="0" Grid.Column="2" x:Name="SlotB_EndStart" Content="{loc:Loc OmniGlance_Slot_TopRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0" Click="OnSlotCheckboxClicked"/>
+
+                                        <CheckBox Grid.Row="1" Grid.Column="0" x:Name="SlotB_StartCenter" Content="{loc:Loc OmniGlance_Slot_Left}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0" Click="OnSlotCheckboxClicked"/>
+                                        <CheckBox Grid.Row="1" Grid.Column="2" x:Name="SlotB_EndCenter" Content="{loc:Loc OmniGlance_Slot_Right}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0" Click="OnSlotCheckboxClicked"/>
+
+                                        <CheckBox Grid.Row="2" Grid.Column="0" x:Name="SlotB_StartEnd" Content="{loc:Loc OmniGlance_Slot_BottomLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="2,0,0,2" Click="OnSlotCheckboxClicked"/>
+                                        <CheckBox Grid.Row="2" Grid.Column="1" x:Name="SlotB_CenterEnd" Content="{loc:Loc OmniGlance_Slot_BottomCenter}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,2" Click="OnSlotCheckboxClicked"/>
+                                        <CheckBox Grid.Row="2" Grid.Column="2" x:Name="SlotB_EndEnd" Content="{loc:Loc OmniGlance_Slot_BottomRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,2" Click="OnSlotCheckboxClicked"/>
+                                    </Grid>
                                 </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                            </Border>
+                            <StackPanel HorizontalAlignment="Center">
+                                <Border Width="18" Height="6" Background="#26282E" HorizontalAlignment="Center"/>
+                                <Border Width="64" Height="4" Background="#34363F" CornerRadius="2" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- 位置をロック -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_LockPosition}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_LockPosition_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="LockPositionSwitch" VerticalAlignment="Center" Checked="OnLockPositionChanged" Unchecked="OnLockPositionChanged"/>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- 画面最前面に表示 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_AlwaysOnTop}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_AlwaysOnTop_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="AlwaysOnTopSwitch" VerticalAlignment="Center" Checked="OnAlwaysOnTopChanged" Unchecked="OnAlwaysOnTopChanged"/>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- タスクバー上への配置を許可 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_AllowTaskbarPlacement}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_AllowTaskbarPlacement_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="AllowTaskbarPlacementSwitch" VerticalAlignment="Center" Checked="OnAllowTaskbarPlacementChanged" Unchecked="OnAllowTaskbarPlacementChanged"/>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- マウスホバーで自動展開 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_AutoExpand}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_AutoExpand_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="AutoExpandSwitch" VerticalAlignment="Center" Checked="OnAutoExpandChanged" Unchecked="OnAutoExpandChanged"/>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- クリック透過モード -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_ClickThrough}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_ClickThrough_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="ClickThroughSwitch" VerticalAlignment="Center" Checked="OnClickThroughChanged" Unchecked="OnClickThroughChanged"/>
+                    </Grid>
                 </StackPanel>
             </Border>
 
-
-            <!-- アラート・警告通知設定 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,12,0,8">
-                <ui:SymbolIcon Symbol="Alert24" FontSize="16" Foreground="#0078D4" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc OmniGlance_AlertSettings_Title}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <!-- Section 4: 表示コンテンツ -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
+                <ui:SymbolIcon Symbol="AppGeneric24" FontSize="15" Foreground="#0078D4" Margin="0,0,8,0"/>
+                <TextBlock Text="{loc:Loc OmniGlance_ContentSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
             </StackPanel>
 
-            <!-- パルスアニメーション -->
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_PulseAnim}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_PulseAnim_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="PulseAnimSwitch" Checked="OnPulseAnimChanged" Unchecked="OnPulseAnimChanged"/>
-            </ui:CardControl>
-
-            <!-- バッテリー警告 (低残量) -->
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_LowThreshold}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_LowThreshold_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Slider x:Name="LowThresholdSlider" Minimum="15" Maximum="50" Width="160" Margin="0,0,12,0" ValueChanged="OnLowThresholdChanged" VerticalAlignment="Center"/>
-                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="8,3" MinWidth="52">
-                        <TextBlock x:Name="LowThresholdText" Text="20%" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                    </Border>
-                </StackPanel>
-            </ui:CardControl>
-
-            <!-- バッテリー警告 (危険残量) -->
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_CriticalThreshold}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_CriticalThreshold_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Slider x:Name="CriticalThresholdSlider" Minimum="5" Maximum="20" Width="160" Margin="0,0,12,0" ValueChanged="OnCriticalThresholdChanged" VerticalAlignment="Center"/>
-                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="8,3" MinWidth="52">
-                        <TextBlock x:Name="CriticalThresholdText" Text="10%" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                    </Border>
-                </StackPanel>
-            </ui:CardControl>
-
-            <!-- 警告時の効果音 -->
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_EnableAlertSound}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_EnableAlertSound_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="{loc:Loc OmniGlance_TestSound_Btn}" Margin="0,0,12,0" Click="OnTestAlertSoundClicked"/>
-                    <ui:ToggleSwitch x:Name="EnableAlertSoundSwitch" Checked="OnEnableAlertSoundChanged" Unchecked="OnEnableAlertSoundChanged" VerticalAlignment="Center"/>
-                </StackPanel>
-            </ui:CardControl>
-
-            <!-- CPU 高温警告 -->
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_CpuTempAlert}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_CpuTempAlert_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Slider x:Name="CpuTempThresholdSlider" Minimum="60" Maximum="95" Width="160" Margin="0,0,12,0" ValueChanged="OnCpuTempThresholdChanged" VerticalAlignment="Center"/>
-                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="8,3" MinWidth="52" Margin="0,0,16,0">
-                        <TextBlock x:Name="CpuTempThresholdText" Text="80°C" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                    </Border>
-                    <ui:ToggleSwitch x:Name="EnableCpuTempAlertSwitch" Checked="OnEnableCpuTempAlertChanged" Unchecked="OnEnableCpuTempAlertChanged" VerticalAlignment="Center"/>
-                </StackPanel>
-            </ui:CardControl>
-
-            <!-- GPU 高温警告 -->
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_GpuTempAlert}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_GpuTempAlert_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Slider x:Name="GpuTempThresholdSlider" Minimum="60" Maximum="95" Width="160" Margin="0,0,12,0" ValueChanged="OnGpuTempThresholdChanged" VerticalAlignment="Center"/>
-                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="8,3" MinWidth="52" Margin="0,0,16,0">
-                        <TextBlock x:Name="GpuTempThresholdText" Text="80°C" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                    </Border>
-                    <ui:ToggleSwitch x:Name="EnableGpuTempAlertSwitch" Checked="OnEnableGpuTempAlertChanged" Unchecked="OnEnableGpuTempAlertChanged" VerticalAlignment="Center"/>
-                </StackPanel>
-            </ui:CardControl>
-
-            <!-- メモリ使用量警告 -->
-            <ui:CardControl Margin="0,0,0,16">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_MemoryAlert}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_MemoryAlert_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Slider x:Name="MemoryThresholdSlider" Minimum="70" Maximum="98" Width="160" Margin="0,0,12,0" ValueChanged="OnMemoryThresholdChanged" VerticalAlignment="Center"/>
-                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="8,3" MinWidth="52" Margin="0,0,16,0">
-                        <TextBlock x:Name="MemoryThresholdText" Text="85%" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                    </Border>
-                    <ui:ToggleSwitch x:Name="EnableMemoryAlertSwitch" Checked="OnEnableMemoryAlertChanged" Unchecked="OnEnableMemoryAlertChanged" VerticalAlignment="Center"/>
-                </StackPanel>
-            </ui:CardControl>
-
-            <!-- テスト & シミュレーション -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,12,0,8">
-                <ui:SymbolIcon Symbol="Beaker24" FontSize="16" Foreground="#0078D4" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc OmniGlance_TestSection_Title}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <!-- デモ用デバイスシミュレーション -->
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_DemoDevices}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_DemoDevices_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="DemoDevicesSwitch" Checked="OnDemoDevicesChanged" Unchecked="OnDemoDevicesChanged"/>
-            </ui:CardControl>
-
-            <!-- アラート通知のテスト表示 -->
-            <ui:CardControl Margin="0,0,0,16">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc OmniGlance_TestAlert_Heading}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_TestAlert_Sub}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <ui:Button Margin="0,0,8,0" Click="OnTestBatteryAlertClicked" ToolTip="{loc:Loc OmniGlance_Test_Battery_Tooltip}">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon Symbol="BatteryWarning24" FontSize="14" Margin="0,0,6,0" Foreground="#FFA940"/>
-                            <TextBlock Text="{loc:Loc OmniGlance_Test_Battery}" FontSize="12"/>
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="0,0,0,22">
+                <StackPanel>
+                    <!-- 時計と日付 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_ShowClock}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_ShowClock_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                    </ui:Button>
-                    <ui:Button Margin="0,0,8,0" Click="OnTestCpuAlertClicked" ToolTip="{loc:Loc OmniGlance_Test_CpuTemp_Tooltip}">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon Symbol="DeveloperBoard20" FontSize="14" Margin="0,0,6,0" Foreground="#FF4D4F"/>
-                            <TextBlock Text="{loc:Loc OmniGlance_Test_CpuTemp}" FontSize="12"/>
-                        </StackPanel>
-                    </ui:Button>
-                    <ui:Button Margin="0,0,8,0" Click="OnTestGpuAlertClicked" ToolTip="{loc:Loc OmniGlance_Test_GpuTemp_Tooltip}">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon Symbol="WindowDevTools20" FontSize="14" Margin="0,0,6,0" Foreground="#FF4D4F"/>
-                            <TextBlock Text="{loc:Loc OmniGlance_Test_GpuTemp}" FontSize="12"/>
-                        </StackPanel>
-                    </ui:Button>
-                    <ui:Button Click="OnTestMemoryAlertClicked" ToolTip="{loc:Loc OmniGlance_Test_Memory_Tooltip}">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon Symbol="Ram20" FontSize="14" Margin="0,0,6,0" Foreground="#FFA940"/>
-                            <TextBlock Text="{loc:Loc OmniGlance_Test_Memory}" FontSize="12"/>
-                        </StackPanel>
-                    </ui:Button>
-                </StackPanel>
-            </ui:CardControl>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="ShowClockSwitch" VerticalAlignment="Center" Checked="OnShowClockChanged" Unchecked="OnShowClockChanged"/>
+                    </Grid>
 
-            <!-- カレンダー・スケジュール連携設定 -->
-            <Grid Margin="0,12,0,8">
+                    <!-- 時計 子オプション -->
+                    <Border x:Name="ClockSubOptionsPanel"
+                            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="32,12,18,12">
+                        <StackPanel>
+                            <Grid Margin="0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="{loc:Loc OmniGlance_ShowSeconds}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                    <TextBlock Text="{loc:Loc OmniGlance_ShowSeconds_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11.5" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <ui:ToggleSwitch Grid.Column="1" x:Name="ShowSecondsSwitch" Checked="OnShowSecondsChanged" Unchecked="OnShowSecondsChanged" VerticalAlignment="Center"/>
+                            </Grid>
+
+                            <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="0,10"/>
+
+                            <Grid Margin="0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <ui:SymbolIcon Symbol="Info20" FontSize="14" Foreground="#0078D4" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{loc:Loc OmniGlance_TaskbarClockSection}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{loc:Loc OmniGlance_TaskbarClock_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ui:Button Grid.Column="1"
+                                           Content="{loc:Loc OmniGlance_OpenDateAndTimeSettings}"
+                                           Icon="{ui:SymbolIcon Symbol=Open20}"
+                                           Appearance="Secondary"
+                                           Click="OnOpenDateAndTimeSettingsClicked"
+                                           VerticalAlignment="Center"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- マシンパフォーマンス -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_ShowPerf}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_ShowPerf_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="ShowPerfSwitch" VerticalAlignment="Center" Checked="OnShowPerfChanged" Unchecked="OnShowPerfChanged"/>
+                    </Grid>
+
+                    <!-- パフォーマンス子オプション -->
+                    <Border x:Name="PerfSubOptionsPanel"
+                            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="32,12,18,12">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc OmniGlance_PerfSubOptions_Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,8"/>
+
+                            <Grid Margin="0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ui:SymbolIcon Symbol="DeveloperBoard20" FontSize="14" Foreground="#FFB900" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{loc:Loc OmniGlance_ShowCpu}" FontWeight="Medium" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <CheckBox Grid.Column="1" x:Name="ShowCpuCheckBox" Checked="OnPerfSubOptionChanged" Unchecked="OnPerfSubOptionChanged" VerticalAlignment="Center"/>
+                            </Grid>
+
+                            <Grid Margin="0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ui:SymbolIcon Symbol="WindowDevTools20" FontSize="14" Foreground="#70B0FF" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{loc:Loc OmniGlance_ShowGpu}" FontWeight="Medium" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <CheckBox Grid.Column="1" x:Name="ShowGpuCheckBox" Checked="OnPerfSubOptionChanged" Unchecked="OnPerfSubOptionChanged" VerticalAlignment="Center"/>
+                            </Grid>
+
+                            <Grid Margin="0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ui:SymbolIcon Symbol="Ram20" FontSize="14" Foreground="#26E07F" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{loc:Loc OmniGlance_ShowRam}" FontWeight="Medium" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <CheckBox Grid.Column="1" x:Name="ShowRamCheckBox" Checked="OnPerfSubOptionChanged" Unchecked="OnPerfSubOptionChanged" VerticalAlignment="Center"/>
+                            </Grid>
+
+                            <Grid Margin="0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ui:SymbolIcon Symbol="Flash20" FontSize="14" Foreground="#F58220" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{loc:Loc OmniGlance_ShowPower}" FontWeight="Medium" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <CheckBox Grid.Column="1" x:Name="ShowPowerCheckBox" Checked="OnPerfSubOptionChanged" Unchecked="OnPerfSubOptionChanged" VerticalAlignment="Center"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- バッテリー残量 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_ShowBattery}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_ShowBattery_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="ShowBatterySwitch" VerticalAlignment="Center" Checked="OnShowBatteryChanged" Unchecked="OnShowBatteryChanged"/>
+                    </Grid>
+
+                    <!-- バッテリー子オプション -->
+                    <Border x:Name="BatterySubOptionsPanel"
+                            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,1,0,0"
+                            CornerRadius="0,0,10,10"
+                            Padding="32,12,18,12">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc OmniGlance_BatterySubOptions_Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,8"/>
+
+                            <TextBlock x:Name="NoDevicesDetectedText"
+                                       Text="{loc:Loc OmniGlance_NoDevicesDetected}"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       FontSize="12"
+                                       FontStyle="Italic"
+                                       Visibility="Collapsed"
+                                       Margin="0,4"/>
+
+                            <ItemsControl x:Name="BatterySubOptionsItemsControl">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Grid Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                    <Path Data="{StaticResource MouseIconGeometry}"
+                                                          Width="9.5" Height="12.5"
+                                                          Stretch="Uniform"
+                                                          VerticalAlignment="Center"
+                                                          HorizontalAlignment="Center">
+                                                        <Path.Style>
+                                                            <Style TargetType="Path">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                <Setter Property="Fill" Value="#4CC2FF"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsMouse}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsCriticalBattery}" Value="True">
+                                                                        <Setter Property="Fill" Value="#FF4D4F"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsLowBattery}" Value="True">
+                                                                        <Setter Property="Fill" Value="#FFA940"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsCharging}" Value="True">
+                                                                        <Setter Property="Fill" Value="#52C41A"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Path.Style>
+                                                    </Path>
+                                                    <ui:SymbolIcon Symbol="{Binding Symbol}" FontSize="15" VerticalAlignment="Center">
+                                                        <ui:SymbolIcon.Style>
+                                                            <Style TargetType="ui:SymbolIcon">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                <Setter Property="Foreground" Value="#4CC2FF"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsMouse}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsCriticalBattery}" Value="True">
+                                                                        <Setter Property="Foreground" Value="#FF4D4F"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsLowBattery}" Value="True">
+                                                                        <Setter Property="Foreground" Value="#FFA940"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsCharging}" Value="True">
+                                                                        <Setter Property="Foreground" Value="#52C41A"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </ui:SymbolIcon.Style>
+                                                    </ui:SymbolIcon>
+                                                </Grid>
+                                                <TextBlock Text="{Binding Name}" FontWeight="Medium" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
+                                                <Border Margin="6,0,0,0"
+                                                        Padding="4,1"
+                                                        Background="#2052C41A"
+                                                        BorderBrush="#5552C41A"
+                                                        BorderThickness="1"
+                                                        CornerRadius="3"
+                                                        VerticalAlignment="Center">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsCharging}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <TextBlock Text="{loc:Loc OmniGlance_Battery_Charging}"
+                                                               FontSize="9"
+                                                               FontWeight="Bold"
+                                                               Foreground="#52C41A"
+                                                               VerticalAlignment="Center"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding BatteryText}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <CheckBox Grid.Column="1"
+                                                      IsChecked="{Binding IsOptionEnabled}"
+                                                      Tag="{Binding Id}"
+                                                      Checked="OnBatteryDeviceOptionChanged"
+                                                      Unchecked="OnBatteryDeviceOptionChanged"
+                                                      VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Section 6: カレンダー・スケジュール連携 -->
+            <Grid Margin="2,0,0,10">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <ui:SymbolIcon Symbol="CalendarStar24" FontSize="16" Foreground="#0078D4" Margin="0,0,8,0"/>
-                    <TextBlock Text="{loc:Loc OmniGlance_CalendarSection_Title}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                    <ui:SymbolIcon Symbol="CalendarStar24" FontSize="15" Foreground="#0078D4" Margin="0,0,8,0"/>
+                    <TextBlock Text="{loc:Loc OmniGlance_CalendarSection_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                 </StackPanel>
                 <ui:Button Grid.Column="1"
                            x:Name="CalendarSyncNowBtn"
                            Appearance="Secondary"
+                           Padding="12,5"
                            Click="OnCalendarSyncNowClicked">
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Symbol="ArrowClockwise24" FontSize="14" Margin="0,0,6,0"/>
@@ -767,8 +859,8 @@
                 </ui:Button>
             </Grid>
 
-            <!-- 1. Google カレンダー連携 -->
-            <ui:CardExpander IsExpanded="True" Margin="0,0,0,10">
+            <!-- Google カレンダー連携 -->
+            <ui:CardExpander IsExpanded="False" Margin="0,0,0,8">
                 <ui:CardExpander.Header>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -776,7 +868,7 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <ui:SymbolIcon Symbol="CalendarStar24" FontSize="22" Foreground="#4CC2FF" Margin="0,0,12,0"/>
+                        <ui:SymbolIcon Symbol="CalendarStar24" FontSize="20" Foreground="#4CC2FF" Margin="0,0,12,0"/>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="{loc:Loc OmniGlance_GoogleSync_Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                             <TextBlock x:Name="GoogleAccountStatusText" Text="{loc:Loc OmniGlance_Status_NotLinked}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
@@ -787,7 +879,6 @@
                 <StackPanel Margin="0,8,0,0">
                     <TextBlock Text="{loc:Loc OmniGlance_GoogleSync_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,0,0,10" TextWrapping="Wrap"/>
 
-                    <!-- ワンクリックログイン & ログアウトボタン -->
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <ui:Button x:Name="GoogleLoginBtn"
                                    Appearance="Primary"
@@ -814,7 +905,6 @@
 
                     <TextBlock x:Name="GoogleLoginResultText" Text="" FontSize="11" Margin="0,0,0,8" Visibility="Collapsed"/>
 
-                    <!-- 詳細設定 -->
                     <Expander Header="{loc:Loc OmniGlance_GoogleOAuth_Advanced}" Margin="0,0,0,4" FontSize="11">
                         <StackPanel Margin="0,8,0,0">
                             <Grid Margin="0,0,0,6">
@@ -832,14 +922,14 @@
                                     <ui:TextBox x:Name="GoogleClientSecretBox" PlaceholderText="Client Secret" TextChanged="OnGoogleCredentialsChanged" FontSize="11"/>
                                 </StackPanel>
                             </Grid>
-                            <TextBlock Text="{loc:Loc OmniGlance_GoogleOAuth_Notice}" FontSize="9" Foreground="{DynamicResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_GoogleOAuth_Notice}" FontSize="10" Foreground="{DynamicResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Expander>
                 </StackPanel>
             </ui:CardExpander>
 
-            <!-- 2. iPhone / iCloud カレンダー連携 -->
-            <ui:CardExpander IsExpanded="True" Margin="0,0,0,10">
+            <!-- iCloud カレンダー連携 -->
+            <ui:CardExpander IsExpanded="False" Margin="0,0,0,8">
                 <ui:CardExpander.Header>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -847,7 +937,7 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <ui:SymbolIcon Symbol="Phone24" FontSize="22" Foreground="#52C41A" Margin="0,0,12,0"/>
+                        <ui:SymbolIcon Symbol="Phone24" FontSize="20" Foreground="#52C41A" Margin="0,0,12,0"/>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="{loc:Loc OmniGlance_ICloudSync_Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                             <TextBlock x:Name="ICloudAccountStatusText" Text="{loc:Loc OmniGlance_Status_NotLinked}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
@@ -858,7 +948,6 @@
                 <StackPanel Margin="0,8,0,0">
                     <TextBlock Text="{loc:Loc OmniGlance_ICloudSync_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,0,0,10" TextWrapping="Wrap"/>
 
-                    <!-- Apple ID & App用パスワード -->
                     <Grid Margin="0,0,0,8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -914,8 +1003,8 @@
                 </StackPanel>
             </ui:CardExpander>
 
-            <!-- 3. その他のカレンダー購読 -->
-            <ui:CardExpander IsExpanded="False" Margin="0,0,0,10">
+            <!-- その他のカレンダー購読 -->
+            <ui:CardExpander IsExpanded="False" Margin="0,0,0,8">
                 <ui:CardExpander.Header>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -923,7 +1012,7 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <ui:SymbolIcon Symbol="Calendar24" FontSize="22" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="0,0,12,0"/>
+                        <ui:SymbolIcon Symbol="Calendar24" FontSize="20" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="0,0,12,0"/>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="{loc:Loc OmniGlance_OtherCalendars_Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                             <TextBlock Text="{loc:Loc OmniGlance_OtherCalendars_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
@@ -952,11 +1041,10 @@
                                         Margin="0,0,0,8">
                                     <Grid>
                                         <Grid.RowDefinitions>
-                                             <RowDefinition Height="Auto"/>
-                                             <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
 
-                                        <!-- 上段: 有効スイッチ、カラー選択、カレンダー名、削除ボタン -->
                                         <Grid Grid.Row="0" Margin="0,0,0,8">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
@@ -965,7 +1053,6 @@
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
 
-                                            <!-- 有効化チェックボックス -->
                                             <CheckBox Grid.Column="0"
                                                       IsChecked="{Binding IsEnabled}"
                                                       VerticalAlignment="Center"
@@ -974,7 +1061,6 @@
                                                       Unchecked="OnCalendarItemChanged"
                                                       ToolTip="{loc:Loc OmniGlance_ShowThisCalendar_Tooltip}"/>
 
-                                            <!-- カラー選択ボタン (クリックで色を切り替え) -->
                                             <Button Grid.Column="1"
                                                     Tag="{Binding}"
                                                     Click="OnCalendarColorClicked"
@@ -989,14 +1075,12 @@
                                                 <Ellipse Width="20" Height="20" Fill="{Binding ColorBrush}" Stroke="#80FFFFFF" StrokeThickness="1.5"/>
                                             </Button>
 
-                                            <!-- カレンダー名 -->
                                             <ui:TextBox Grid.Column="2"
                                                         Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
                                                         PlaceholderText="{loc:Loc OmniGlance_CalendarName}"
                                                         TextChanged="OnCalendarItemNameOrUrlChanged"
                                                         VerticalAlignment="Center"/>
 
-                                            <!-- 削除ボタン -->
                                             <ui:Button Grid.Column="3"
                                                        Tag="{Binding}"
                                                        Appearance="Transparent"
@@ -1008,7 +1092,6 @@
                                             </ui:Button>
                                         </Grid>
 
-                                        <!-- 下段: iCal URL 入力欄 -->
                                         <ui:TextBox Grid.Row="1"
                                                     Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}"
                                                     PlaceholderText="{loc:Loc OmniGlance_CalendarIcalPlaceholder}"
@@ -1022,17 +1105,260 @@
             </ui:CardExpander>
 
             <!-- 同期ステータス -->
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            <Border Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="6"
-                    Padding="12,8"
-                    Margin="0,0,0,16">
+                    CornerRadius="8"
+                    Padding="14,9"
+                    Margin="0,0,0,22">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{loc:Loc OmniGlance_CalendarStatus}" FontSize="11" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="CalendarStatusText" Text="{loc:Loc Common_NotSet}" FontSize="11" FontWeight="SemiBold" Foreground="#4CC2FF" VerticalAlignment="Center"/>
+                    <TextBlock Text="{loc:Loc OmniGlance_CalendarStatus}" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="CalendarStatusText" Text="{loc:Loc Common_NotSet}" FontSize="11.5" FontWeight="SemiBold" Foreground="#4CC2FF" VerticalAlignment="Center"/>
                 </StackPanel>
             </Border>
+
+            </StackPanel>
+
+            <!-- アラート・通知設定 & テスト（タスクトレイモードまたはオーバーレイモードいずれかが ON のときに表示） -->
+            <StackPanel x:Name="NotificationSettingsPanel">
+
+            <!-- Section 5: アラート・警告通知 -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
+                <ui:SymbolIcon Symbol="Alert24" FontSize="15" Foreground="#0078D4" Margin="0,0,8,0"/>
+                <TextBlock Text="{loc:Loc OmniGlance_AlertSettings_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            </StackPanel>
+
+            <!-- 通知スタイル & バッテリー警告 -->
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="0,0,0,10">
+                <StackPanel>
+                    <!-- パルスアニメーション -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_PulseAnim}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_PulseAnim_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="PulseAnimSwitch" VerticalAlignment="Center" Checked="OnPulseAnimChanged" Unchecked="OnPulseAnimChanged"/>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- 警告効果音 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_EnableAlertSound}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_EnableAlertSound_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ui:Button Content="{loc:Loc OmniGlance_TestSound_Btn}" Appearance="Secondary" Margin="0,0,12,0" Click="OnTestAlertSoundClicked"/>
+                            <ui:ToggleSwitch x:Name="EnableAlertSoundSwitch" Checked="OnEnableAlertSoundChanged" Unchecked="OnEnableAlertSoundChanged" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- バッテリー警告しきい値 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_LowThreshold}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_LowThreshold_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Slider x:Name="LowThresholdSlider" Minimum="15" Maximum="50" Width="150" Margin="0,0,12,0" ValueChanged="OnLowThresholdChanged" VerticalAlignment="Center"/>
+                            <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3" MinWidth="54">
+                                <TextBlock x:Name="LowThresholdText" Text="20%" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- バッテリー危険しきい値 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_CriticalThreshold}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_CriticalThreshold_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Slider x:Name="CriticalThresholdSlider" Minimum="5" Maximum="20" Width="150" Margin="0,0,12,0" ValueChanged="OnCriticalThresholdChanged" VerticalAlignment="Center"/>
+                            <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3" MinWidth="54">
+                                <TextBlock x:Name="CriticalThresholdText" Text="10%" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- 充電開始・終了のアラート通知 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_ChargingAlert_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_ChargingAlert_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="EnableChargingAlertSwitch" Checked="OnEnableChargingAlertChanged" Unchecked="OnEnableChargingAlertChanged" VerticalAlignment="Center"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- ハードウェア警告カード -->
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="0,0,0,22">
+                <StackPanel>
+                    <!-- CPU 高温警告 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_CpuTempAlert}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_CpuTempAlert_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Slider x:Name="CpuTempThresholdSlider" Minimum="60" Maximum="95" Width="140" Margin="0,0,10,0" ValueChanged="OnCpuTempThresholdChanged" VerticalAlignment="Center"/>
+                            <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3" MinWidth="52" Margin="0,0,14,0">
+                                <TextBlock x:Name="CpuTempThresholdText" Text="80°C" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            </Border>
+                            <ui:ToggleSwitch x:Name="EnableCpuTempAlertSwitch" Checked="OnEnableCpuTempAlertChanged" Unchecked="OnEnableCpuTempAlertChanged" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- GPU 高温警告 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_GpuTempAlert}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_GpuTempAlert_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Slider x:Name="GpuTempThresholdSlider" Minimum="60" Maximum="95" Width="140" Margin="0,0,10,0" ValueChanged="OnGpuTempThresholdChanged" VerticalAlignment="Center"/>
+                            <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3" MinWidth="52" Margin="0,0,14,0">
+                                <TextBlock x:Name="GpuTempThresholdText" Text="80°C" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            </Border>
+                            <ui:ToggleSwitch x:Name="EnableGpuTempAlertSwitch" Checked="OnEnableGpuTempAlertChanged" Unchecked="OnEnableGpuTempAlertChanged" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- メモリ使用量警告 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_MemoryAlert}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_MemoryAlert_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Slider x:Name="MemoryThresholdSlider" Minimum="70" Maximum="98" Width="140" Margin="0,0,10,0" ValueChanged="OnMemoryThresholdChanged" VerticalAlignment="Center"/>
+                            <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3" MinWidth="52" Margin="0,0,14,0">
+                                <TextBlock x:Name="MemoryThresholdText" Text="85%" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            </Border>
+                            <ui:ToggleSwitch x:Name="EnableMemoryAlertSwitch" Checked="OnEnableMemoryAlertChanged" Unchecked="OnEnableMemoryAlertChanged" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Section 7: テスト・シミュレーション（折りたたみ集約） -->
+            <ui:CardExpander IsExpanded="False" Margin="0,0,0,12">
+                <ui:CardExpander.Header>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ui:SymbolIcon Symbol="Beaker24" FontSize="16" Foreground="#0078D4" Margin="0,0,12,0"/>
+                        <TextBlock Text="{loc:Loc OmniGlance_TestSection_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </ui:CardExpander.Header>
+                <StackPanel Margin="0,4,0,0">
+                    <!-- デモ用デバイスシミュレーション -->
+                    <Grid Margin="0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_DemoDevices}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_DemoDevices_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="DemoDevicesSwitch" VerticalAlignment="Center" Checked="OnDemoDevicesChanged" Unchecked="OnDemoDevicesChanged"/>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="0,6"/>
+
+                    <!-- アラート通知テスト -->
+                    <Grid Margin="0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_TestAlert_Heading}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_TestAlert_Sub}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ui:Button Margin="0,0,6,0" Appearance="Secondary" Padding="10,5" Click="OnTestBatteryAlertClicked" ToolTip="{loc:Loc OmniGlance_Test_Battery_Tooltip}">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="BatteryWarning24" FontSize="13" Margin="0,0,5,0" Foreground="#FFA940"/>
+                                    <TextBlock Text="{loc:Loc OmniGlance_Test_Battery}" FontSize="12"/>
+                                </StackPanel>
+                            </ui:Button>
+                            <ui:Button Margin="0,0,6,0" Appearance="Secondary" Padding="10,5" Click="OnTestCpuAlertClicked" ToolTip="{loc:Loc OmniGlance_Test_CpuTemp_Tooltip}">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="DeveloperBoard20" FontSize="13" Margin="0,0,5,0" Foreground="#FF4D4F"/>
+                                    <TextBlock Text="{loc:Loc OmniGlance_Test_CpuTemp}" FontSize="12"/>
+                                </StackPanel>
+                            </ui:Button>
+                            <ui:Button Margin="0,0,6,0" Appearance="Secondary" Padding="10,5" Click="OnTestGpuAlertClicked" ToolTip="{loc:Loc OmniGlance_Test_GpuTemp_Tooltip}">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="WindowDevTools20" FontSize="13" Margin="0,0,5,0" Foreground="#FF4D4F"/>
+                                    <TextBlock Text="{loc:Loc OmniGlance_Test_GpuTemp}" FontSize="12"/>
+                                </StackPanel>
+                            </ui:Button>
+                            <ui:Button Appearance="Secondary" Padding="10,5" Click="OnTestMemoryAlertClicked" ToolTip="{loc:Loc OmniGlance_Test_Memory_Tooltip}">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="Ram20" FontSize="13" Margin="0,0,5,0" Foreground="#FFA940"/>
+                                    <TextBlock Text="{loc:Loc OmniGlance_Test_Memory}" FontSize="12"/>
+                                </StackPanel>
+                            </ui:Button>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </ui:CardExpander>
+
+            </StackPanel>
+
         </StackPanel>
     </ScrollViewer>
 </UserControl>

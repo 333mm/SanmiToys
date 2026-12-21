@@ -404,6 +404,7 @@ public class DimmerOverlay : IDisposable
                     {
                         To = Color.FromArgb(0, 0, 0, 0),
                         Duration = new Duration(TimeSpan.FromMilliseconds(ms)),
+                        EasingFunction = SanmiToys.Core.Helpers.UiAnimationHelper.GetCubicEaseOut(),
                         FillBehavior = FillBehavior.HoldEnd
                     };
                     _brush?.BeginAnimation(SolidColorBrush.ColorProperty, fadeAnim);
@@ -418,7 +419,7 @@ public class DimmerOverlay : IDisposable
         // 既に減光中の場合は、ウィンドウ切り替え時に明るくリセットせず、減光の暗さをそのまま維持して穴あけ位置のみを追従
 
         _wasIdle = isIdle;
-        UpdateHoles(foregroundHwnd, forceNoHoles, isMoving);
+        UpdateHoles(foregroundHwnd, forceNoHoles, isMoving, isIdle);
     }
 
     private void StartBreathSequence()
@@ -440,6 +441,7 @@ public class DimmerOverlay : IDisposable
         {
             To = Color.FromArgb(0, 0, 0, 0),
             Duration = new Duration(TimeSpan.FromMilliseconds(ms)),
+            EasingFunction = SanmiToys.Core.Helpers.UiAnimationHelper.GetCubicEaseOut(),
             FillBehavior = FillBehavior.HoldEnd
         };
 
@@ -475,6 +477,7 @@ public class DimmerOverlay : IDisposable
         {
             To = Color.FromArgb(targetAlpha, c.R, c.G, c.B),
             Duration = new Duration(TimeSpan.FromMilliseconds(ms)),
+            EasingFunction = SanmiToys.Core.Helpers.UiAnimationHelper.GetCubicEaseOut(),
             FillBehavior = FillBehavior.HoldEnd
         };
         _brush?.BeginAnimation(SolidColorBrush.ColorProperty, anim);
@@ -497,7 +500,7 @@ public class DimmerOverlay : IDisposable
     private int _shadowInsetRight = 0;
     private int _shadowInsetBottom = 0;
 
-    private void UpdateHoles(IntPtr targetHwnd, bool forceNoHoles, bool isMoving)
+    private void UpdateHoles(IntPtr targetHwnd, bool forceNoHoles, bool isMoving, bool isIdle = false)
     {
         if (IsDesktopBottomMode || forceNoHoles)
         {
@@ -548,17 +551,31 @@ public class DimmerOverlay : IDisposable
 
         bool hasVisibleDimmer = _isCurrentlyActiveState || (_brush != null && _brush.Color.A > 0);
         bool isTargetChanged = (targetHwnd != _lastRenderedTargetHwnd);
-        // 全ウィンドウ列挙は通常時 500ms 間引きだが、ウィンドウ切り替え時は即座にスキャンしてチラつきを防止
-        bool needsSpecialWindowsScan = !isMoving && hasVisibleDimmer &&
-            (isTargetChanged || DateTime.UtcNow - _lastSpecialWindowsScanUtc >= TimeSpan.FromMilliseconds(500));
+        // 全ウィンドウ列挙の間引き:
+        // ウィンドウ切り替え時は即座(0ms)にスキャンしてチラつきを防止。
+        // 静止放置中は5秒間隔に大幅緩和し、通常操作中は2秒間隔でスキャンしてアイドルCPU負荷を劇的に抑制。
+        TimeSpan scanInterval = isTargetChanged
+            ? TimeSpan.Zero
+            : (isIdle ? TimeSpan.FromMilliseconds(5000) : TimeSpan.FromMilliseconds(2000));
 
+        bool needsSpecialWindowsScan = !isMoving && hasVisibleDimmer &&
+            (isTargetChanged || DateTime.UtcNow - _lastSpecialWindowsScanUtc >= scanInterval);
+
+        bool specialWindowsChanged = false;
         if (needsSpecialWindowsScan)
         {
             _lastSpecialWindowsScanUtc = DateTime.UtcNow;
+            _previousSpecialWindows.Clear();
+            _previousSpecialWindows.AddRange(_reusableSpecialWindows);
             _reusableSpecialWindows.Clear();
             var specialWindows = _reusableSpecialWindows;
 
-            // 全ウィンドウ列挙による DimDesktopOnly および Topmost 除外
+            var settings = _settingsAccessor();
+            var darkSet = GetCachedProcessSet(settings.AlwaysDarkList, ref _cachedDarkListRaw, ref _cachedDarkSet);
+            var brightSet = GetCachedProcessSet(settings.AlwaysBrightList, ref _cachedBrightListRaw, ref _cachedBrightSet);
+            uint selfPid = (uint)Environment.ProcessId;
+
+            // 全ウィンドウ列挙による DimDesktopOnly および Topmost 除外（クラス名取得を1回に統合）
             if (hasVisibleDimmer)
             {
                 FocusDimmerNativeMethods.EnumWindows((hwnd, lp) =>
@@ -569,13 +586,14 @@ public class DimmerOverlay : IDisposable
 
                     // 自プロセスのオーバーレイやHUDウィンドウは穴あけ対象から除外（干渉防止）
                     FocusDimmerNativeMethods.GetWindowThreadProcessId(hwnd, out uint windowPid);
-                    if (windowPid == (uint)Environment.ProcessId) return true;
+                    if (windowPid == selfPid) return true;
 
                     // 先にウィンドウサイズをチェック。非表示用ダミーや極小ウィンドウはWin32判定前に早期スキップ
                     if (!FocusDimmerNativeMethods.GetWindowRect(hwnd, out var r)) return true;
                     if (r.Right - r.Left <= 20 || r.Bottom - r.Top <= 20) return true;
 
-                    if (IsTaskbarWindow(hwnd))
+                    string cls = GetWindowClassNameFast(hwnd);
+                    if (cls is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
                     {
                         // タスクバーは AddTaskbarHoles で直接処理するためスキップ
                         return true;
@@ -585,11 +603,11 @@ public class DimmerOverlay : IDisposable
 
                     if (LinkedProfile.DimDesktopOnly && !forceNoHoles)
                     {
-                        if (!IsDesktopWindow(hwnd))
+                        if (cls is not ("Progman" or "WorkerW"))
                         {
                             bool isMenu = WindowHelper.IsMenuOrPopupEx(hwnd);
-                            bool isDialog = IsDialogWindow(hwnd);
-                            if (isDialog || (!isMenu && !IsAlwaysDarkWindow(hwnd)))
+                            bool isDialog = cls == "#32770";
+                            if (isDialog || (!isMenu && !IsInCachedProcessSet(windowPid, darkSet)))
                             {
                                 shouldAdd = true;
                             }
@@ -598,9 +616,9 @@ public class DimmerOverlay : IDisposable
                     else
                     {
                         bool isMenu = WindowHelper.IsMenuOrPopupEx(hwnd);
-                        if (!isMenu && IsAlwaysDarkWindow(hwnd)) return true;
+                        if (!isMenu && IsInCachedProcessSet(windowPid, darkSet)) return true;
 
-                        bool isBright = isMenu || IsAlwaysBrightWindow(hwnd);
+                        bool isBright = isMenu || IsInCachedProcessSet(windowPid, brightSet);
                         if (forceNoHoles)
                         {
                             if (isBright) shouldAdd = true;
@@ -630,10 +648,12 @@ public class DimmerOverlay : IDisposable
                     return true;
                 }, IntPtr.Zero);
             }
+
+            specialWindowsChanged = !AreRectListsEqual(_previousSpecialWindows, _reusableSpecialWindows);
         }
 
         int currentRevision = OverlayRegionRegistry.Revision;
-        if (!needsSpecialWindowsScan && _hasRenderedHoles &&
+        if (!specialWindowsChanged && _hasRenderedHoles &&
             targetHwnd == _lastRenderedTargetHwnd &&
             currentRect.Equals(_lastRenderedTargetRect) &&
             forceNoHoles == _lastRenderedForceNoHoles &&
@@ -690,55 +710,67 @@ public class DimmerOverlay : IDisposable
         _finalGeo.Geometry2 = newHolesGroup;
     }
 
-    private static bool IsTaskbarWindow(IntPtr hwnd)
+    private readonly List<FocusDimmerNativeMethods.RECT> _previousSpecialWindows = new();
+    private readonly StringBuilder _classNameBuffer = new(256);
+    private string? _cachedDarkListRaw;
+    private HashSet<string>? _cachedDarkSet;
+    private string? _cachedBrightListRaw;
+    private HashSet<string>? _cachedBrightSet;
+
+    private string GetWindowClassNameFast(IntPtr hwnd)
     {
-        if (hwnd == IntPtr.Zero) return false;
-        var sb = new StringBuilder(256);
-        FocusDimmerNativeMethods.GetClassName(hwnd, sb, sb.Capacity);
-        string cls = sb.ToString();
-        return cls is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
+        if (hwnd == IntPtr.Zero) return string.Empty;
+        _classNameBuffer.Clear();
+        FocusDimmerNativeMethods.GetClassName(hwnd, _classNameBuffer, _classNameBuffer.Capacity);
+        return _classNameBuffer.ToString();
     }
 
-    private static bool IsDesktopWindow(IntPtr hwnd)
+    private static HashSet<string>? GetCachedProcessSet(string? raw, ref string? cachedRaw, ref HashSet<string>? cachedSet)
     {
-        if (hwnd == IntPtr.Zero) return false;
-        var sb = new StringBuilder(256);
-        FocusDimmerNativeMethods.GetClassName(hwnd, sb, sb.Capacity);
-        string cls = sb.ToString();
-        return cls is "Progman" or "WorkerW";
-    }
-
-    private static bool IsDialogWindow(IntPtr hwnd)
-    {
-        var sb = new StringBuilder(256);
-        FocusDimmerNativeMethods.GetClassName(hwnd, sb, sb.Capacity);
-        return sb.ToString() == "#32770";
-    }
-
-    private bool IsAlwaysDarkWindow(IntPtr hwnd)
-    {
-        var settings = _settingsAccessor();
-        if (!string.IsNullOrWhiteSpace(settings.AlwaysDarkList))
+        if (string.Equals(raw, cachedRaw, StringComparison.Ordinal))
         {
-            FocusDimmerNativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
-            string proc = ProcessInfoHelper.GetProcessName(pid);
-            var darks = settings.AlwaysDarkList.Split(',').Select(x => x.Trim().ToLower().Replace(".exe", ""));
-            if (darks.Contains(proc)) return true;
+            return cachedSet;
         }
-        return false;
+
+        cachedRaw = raw;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            cachedSet = null;
+            return null;
+        }
+
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var part in raw.Split(','))
+        {
+            string normalized = part.Trim().ToLowerInvariant().Replace(".exe", "");
+            if (!string.IsNullOrEmpty(normalized))
+            {
+                set.Add(normalized);
+            }
+        }
+
+        cachedSet = set.Count > 0 ? set : null;
+        return cachedSet;
     }
 
-    private bool IsAlwaysBrightWindow(IntPtr hwnd)
+    private static bool IsInCachedProcessSet(uint pid, HashSet<string>? processSet)
     {
-        var settings = _settingsAccessor();
-        if (!string.IsNullOrWhiteSpace(settings.AlwaysBrightList))
+        if (processSet == null || processSet.Count == 0) return false;
+        string proc = ProcessInfoHelper.GetProcessName(pid);
+        return !string.IsNullOrEmpty(proc) && processSet.Contains(proc);
+    }
+
+    private static bool AreRectListsEqual(List<FocusDimmerNativeMethods.RECT> a, List<FocusDimmerNativeMethods.RECT> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
         {
-            FocusDimmerNativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
-            string proc = ProcessInfoHelper.GetProcessName(pid);
-            var brights = settings.AlwaysBrightList.Split(',').Select(x => x.Trim().ToLower().Replace(".exe", ""));
-            if (brights.Contains(proc)) return true;
+            if (a[i].Left != b[i].Left || a[i].Top != b[i].Top || a[i].Right != b[i].Right || a[i].Bottom != b[i].Bottom)
+            {
+                return false;
+            }
         }
-        return false;
+        return true;
     }
 
     private void AddHoleToGroup(GeometryGroup group, FocusDimmerNativeMethods.RECT r, double margin, double scaleX, double scaleY)

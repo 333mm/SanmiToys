@@ -7,16 +7,16 @@
              xmlns:loc="clr-namespace:SanmiToys.Core.Markup;assembly=SanmiToys.Core"
              mc:Ignorable="d" 
              d:DesignHeight="1000" d:DesignWidth="800">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,24">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,28">
         <StackPanel MaxWidth="860" HorizontalAlignment="Stretch">
-            
+
             <!-- Header Card -->
             <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{DynamicResource ControlElevationBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="12"
                     Padding="20,16"
-                    Margin="0,0,0,20">
+                    Margin="0,0,0,22">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -32,111 +32,151 @@
                         <ui:SymbolIcon Symbol="CursorHover24" FontSize="22" Foreground="#06B6D4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
 
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
                         <TextBlock Text="{loc:Loc FluidDrag_Name}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc FluidDrag_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0"/>
+                        <TextBlock Text="{loc:Loc FluidDrag_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
 
                     <ui:ToggleSwitch Grid.Column="2" x:Name="EnableSwitch" Checked="OnEnableChanged" Unchecked="OnEnableChanged" VerticalAlignment="Center"/>
                 </Grid>
             </Border>
 
-            <!-- Settings Group: 操作条件 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,12,0,8">
-                <ui:SymbolIcon Symbol="CursorHover24" FontSize="16" Foreground="#06B6D4" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc FluidDrag_BehaviorSection}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <!-- Section 1: ドラッグ操作 -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
+                <ui:SymbolIcon Symbol="CursorHover24" FontSize="15" Foreground="#06B6D4" Margin="0,0,8,0"/>
+                <TextBlock Text="{loc:Loc FluidDrag_BehaviorSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
             </StackPanel>
-            
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc FluidDrag_ModifierKey}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc FluidDrag_ModifierKey_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ComboBox x:Name="EnableModifierCombo" Width="180" SelectionChanged="OnModifierChanged">
-                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_None}"/>
-                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Alt}"/>
-                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Win}"/>
-                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Ctrl}"/>
-                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Shift}"/>
-                </ComboBox>
-            </ui:CardControl>
 
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc FluidDrag_ResizeKey}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc FluidDrag_ResizeKey_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ComboBox x:Name="DisableModifierCombo" Width="180" SelectionChanged="OnModifierChanged">
-                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_NoneDisable}"/>
-                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Alt}"/>
-                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Win}"/>
-                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Ctrl}"/>
-                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Shift}"/>
-                </ComboBox>
-            </ui:CardControl>
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="0,0,0,22">
+                <StackPanel>
+                    <!-- 有効化キー -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc FluidDrag_ModifierKey}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc FluidDrag_ModifierKey_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" x:Name="EnableModifierCombo" Width="180" VerticalAlignment="Center" SelectionChanged="OnModifierChanged">
+                            <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_None}"/>
+                            <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Alt}"/>
+                            <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Win}"/>
+                            <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Ctrl}"/>
+                            <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Shift}"/>
+                        </ComboBox>
+                    </Grid>
 
-            <ui:CardControl Margin="0,0,0,16">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc FluidDrag_Threshold}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc FluidDrag_Threshold_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Slider x:Name="ThresholdSlider" Minimum="1" Maximum="20" Width="140" Margin="0,0,12,0" ValueChanged="OnThresholdChanged" VerticalAlignment="Center"/>
-                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="8,3" MinWidth="52">
-                        <TextBlock x:Name="ThresholdText" Text="4 px" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                    </Border>
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- 無効化キー -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc FluidDrag_ResizeKey}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc FluidDrag_ResizeKey_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" x:Name="DisableModifierCombo" Width="180" VerticalAlignment="Center" SelectionChanged="OnModifierChanged">
+                            <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_NoneDisable}"/>
+                            <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Alt}"/>
+                            <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Win}"/>
+                            <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Ctrl}"/>
+                            <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Shift}"/>
+                        </ComboBox>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- 移動量しきい値 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc FluidDrag_Threshold}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc FluidDrag_Threshold_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Slider x:Name="ThresholdSlider" Minimum="1" Maximum="20" Width="150" Margin="0,0,12,0" ValueChanged="OnThresholdChanged" VerticalAlignment="Center"/>
+                            <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3" MinWidth="54">
+                                <TextBlock x:Name="ThresholdText" Text="4 px" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
                 </StackPanel>
-            </ui:CardControl>
+            </Border>
 
-            <!-- Settings Group: 動作対象・フィルター設定 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,8,0,8">
-                <ui:SymbolIcon x:Name="FilterSectionHeaderIcon" Symbol="Filter24" FontSize="16" Foreground="#06B6D4" Margin="0,0,8,0"/>
-                <TextBlock x:Name="FilterSectionHeaderText" Text="{loc:Loc FluidDrag_ExclusionsSection}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <!-- Section 2: 動作対象とフィルター -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
+                <ui:SymbolIcon x:Name="FilterSectionHeaderIcon" Symbol="Filter24" FontSize="15" Foreground="#06B6D4" Margin="0,0,8,0"/>
+                <TextBlock x:Name="FilterSectionHeaderText" Text="{loc:Loc FluidDrag_ExclusionsSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
             </StackPanel>
 
-            <!-- 動作対象モード選択（ブラックリスト / ホワイトリスト） -->
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc FluidDrag_FilterMode}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc FluidDrag_FilterMode_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ComboBox x:Name="FilterModeCombo" Width="260" SelectionChanged="OnFilterModeChanged">
-                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mode_Blacklist}"/>
-                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mode_Whitelist}"/>
-                </ComboBox>
-            </ui:CardControl>
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="0,0,0,12">
+                <StackPanel>
+                    <!-- 動作対象モード -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc FluidDrag_FilterMode}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc FluidDrag_FilterMode_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" x:Name="FilterModeCombo" Width="210" VerticalAlignment="Center" SelectionChanged="OnFilterModeChanged">
+                            <ComboBoxItem Content="{loc:Loc FluidDrag_Mode_Blacklist}"/>
+                            <ComboBoxItem Content="{loc:Loc FluidDrag_Mode_Whitelist}"/>
+                        </ComboBox>
+                    </Grid>
 
-            <!-- 共通動作制限: フルスクリーン & 最大化除外 -->
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc FluidDrag_ExcludeFullscreen}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc FluidDrag_ExcludeFullscreen_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="DisableFullscreenSwitch" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
-            </ui:CardControl>
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
 
-            <ui:CardControl Margin="0,0,0,16">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc FluidDrag_ExcludeMaximized}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc FluidDrag_ExcludeMaximized_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="ExcludeMaximizedSwitch" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
-            </ui:CardControl>
+                    <!-- フルスクリーン除外 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc FluidDrag_ExcludeFullscreen}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc FluidDrag_ExcludeFullscreen_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="DisableFullscreenSwitch" VerticalAlignment="Center" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                    </Grid>
 
-            <!-- 起動中アプリからのワンクリック追加（CardExpanderでコンパクトに整理） -->
-            <ui:CardExpander IsExpanded="False" Margin="0,0,0,14">
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- 最大化ウィンドウ除外 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc FluidDrag_ExcludeMaximized}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc FluidDrag_ExcludeMaximized_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="ExcludeMaximizedSwitch" VerticalAlignment="Center" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 起動中アプリからの追加 -->
+            <ui:CardExpander IsExpanded="False" Margin="0,0,0,12">
                 <ui:CardExpander.Header>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -182,138 +222,123 @@
                 </ListView>
             </ui:CardExpander>
 
-            <!-- プロセス一覧（追加欄と一覧欄を1つの美麗カードに一体化） -->
+            <!-- プロセス・ウィンドウタイトル一覧（1つの統合ルールカード） -->
             <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{DynamicResource ControlElevationBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="10"
-                    Padding="16,14"
-                    Margin="0,0,0,14">
+                    Margin="0,0,0,12">
                 <StackPanel>
-                    <!-- ヘッダー ＆ 手動追加入力部 -->
-                    <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <ui:SymbolIcon x:Name="ProcessSectionIcon" Symbol="DismissSquare24" FontSize="16" Foreground="{DynamicResource SystemFillColorCautionBrush}" Margin="0,0,8,0"/>
-                                <TextBlock x:Name="ProcessSectionTitle" Text="{loc:Loc FluidDrag_Process_Title_Blacklist}" FontWeight="SemiBold" FontSize="13.5" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                                <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="10" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock x:Name="ProcessCountText" Text="0" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                                </Border>
-                            </StackPanel>
-                            <TextBlock x:Name="ProcessSectionDesc" Text="{loc:Loc FluidDrag_Process_Desc_Blacklist}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,3,0,0"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <ui:TextBox x:Name="NewProcessBox" PlaceholderText="{loc:Loc FluidDrag_AddProcess_Placeholder}" Width="200" Margin="0,0,8,0" KeyDown="OnNewProcessKeyDown"/>
-                            <ui:Button Content="{loc:Loc Common_Add}" Appearance="Primary" Click="OnAddProcessClicked"/>
-                        </StackPanel>
-                    </Grid>
-
-                    <!-- セパレーター -->
-                    <Border Height="1" Background="{DynamicResource ControlElevationBorderBrush}" Margin="0,0,0,10"/>
-
-                    <!-- 0件時メッセージ -->
-                    <TextBlock x:Name="ProcessEmptyText" Text="{loc:Loc FluidDrag_Process_Empty_Blacklist}"
-                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                               FontSize="12"
-                               HorizontalAlignment="Center"
-                               Margin="0,16"
-                               Visibility="Collapsed"/>
-
-                    <!-- 登録アイテム一覧 -->
-                    <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <ItemsControl x:Name="ProcessesPanel">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,7" Margin="0,2.5">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <ui:SymbolIcon Symbol="AppGeneric24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,10,0"/>
-                                                <TextBlock Text="{Binding}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-                                                <TextBlock Text=".exe" FontWeight="Medium" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" Margin="2,0,0,0"/>
-                                            </StackPanel>
-                                            <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent" Padding="6,4" Click="OnRemoveProcessClicked" Tag="{Binding}" ToolTip="{loc:Loc Common_Clear}"/>
-                                        </Grid>
+                    <!-- プロセスルール -->
+                    <StackPanel Margin="18,16">
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ui:SymbolIcon x:Name="ProcessSectionIcon" Symbol="DismissSquare24" FontSize="15" Foreground="{DynamicResource SystemFillColorCautionBrush}" Margin="0,0,8,0"/>
+                                    <TextBlock x:Name="ProcessSectionTitle" Text="{loc:Loc FluidDrag_Process_Title_Blacklist}" FontWeight="SemiBold" FontSize="13.5" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="10" Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="ProcessCountText" Text="0" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                                     </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </StackPanel>
-            </Border>
-
-            <!-- ウィンドウタイトル一覧（追加欄と一覧欄を1つの美麗カードに一体化） -->
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Padding="16,14"
-                    Margin="0,0,0,16">
-                <StackPanel>
-                    <!-- ヘッダー ＆ 手動追加入力部 -->
-                    <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <ui:SymbolIcon x:Name="TitleSectionIcon" Symbol="Window24" FontSize="16" Foreground="{DynamicResource SystemFillColorCautionBrush}" Margin="0,0,8,0"/>
-                                <TextBlock x:Name="TitleSectionTitle" Text="{loc:Loc FluidDrag_Title_Title_Blacklist}" FontWeight="SemiBold" FontSize="13.5" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                                <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="10" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock x:Name="TitleCountText" Text="0" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                                </Border>
+                                </StackPanel>
+                                <TextBlock x:Name="ProcessSectionDesc" Text="{loc:Loc FluidDrag_Process_Desc_Blacklist}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
-                            <TextBlock x:Name="TitleSectionDesc" Text="{loc:Loc FluidDrag_Title_Desc_Blacklist}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,3,0,0"/>
-                        </StackPanel>
 
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <ui:TextBox x:Name="NewTitleBox" PlaceholderText="{loc:Loc FluidDrag_AddTitle_Placeholder}" Width="200" Margin="0,0,8,0" KeyDown="OnNewTitleKeyDown"/>
-                            <ui:Button Content="{loc:Loc Common_Add}" Appearance="Primary" Click="OnAddTitleClicked"/>
-                        </StackPanel>
-                    </Grid>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <ui:TextBox x:Name="NewProcessBox" PlaceholderText="{loc:Loc FluidDrag_AddProcess_Placeholder}" Width="190" Margin="0,0,8,0" KeyDown="OnNewProcessKeyDown"/>
+                                <ui:Button Content="{loc:Loc Common_Add}" Appearance="Primary" Click="OnAddProcessClicked"/>
+                            </StackPanel>
+                        </Grid>
 
-                    <!-- セパレーター -->
-                    <Border Height="1" Background="{DynamicResource ControlElevationBorderBrush}" Margin="0,0,0,10"/>
+                        <TextBlock x:Name="ProcessEmptyText" Text="{loc:Loc FluidDrag_Process_Empty_Blacklist}"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                   FontSize="12"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,10"
+                                   Visibility="Collapsed"/>
 
-                    <!-- 0件時メッセージ -->
-                    <TextBlock x:Name="TitleEmptyText" Text="{loc:Loc FluidDrag_Title_Empty_Blacklist}"
-                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                               FontSize="12"
-                               HorizontalAlignment="Center"
-                               Margin="0,16"
-                               Visibility="Collapsed"/>
+                        <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="ProcessesPanel">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,7" Margin="0,2.5">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <ui:SymbolIcon Symbol="AppGeneric24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,10,0"/>
+                                                    <TextBlock Text="{Binding}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock Text=".exe" FontWeight="Medium" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                                                </StackPanel>
+                                                <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent" Padding="6,4" Click="OnRemoveProcessClicked" Tag="{Binding}" ToolTip="{loc:Loc Common_Clear}"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
 
-                    <!-- 登録アイテム一覧 -->
-                    <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <ItemsControl x:Name="TitlesPanel">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,7" Margin="0,2.5">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <ui:SymbolIcon Symbol="DismissCircle24" Foreground="{DynamicResource SystemFillColorCautionBrush}" Margin="0,0,10,0"/>
-                                                <TextBlock Text="{Binding}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-                                            </StackPanel>
-                                            <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent" Padding="6,4" Click="OnRemoveTitleClicked" Tag="{Binding}" ToolTip="{loc:Loc Common_Clear}"/>
-                                        </Grid>
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- ウィンドウタイトルルール -->
+                    <StackPanel Margin="18,16">
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ui:SymbolIcon x:Name="TitleSectionIcon" Symbol="Window24" FontSize="15" Foreground="{DynamicResource SystemFillColorCautionBrush}" Margin="0,0,8,0"/>
+                                    <TextBlock x:Name="TitleSectionTitle" Text="{loc:Loc FluidDrag_Title_Title_Blacklist}" FontWeight="SemiBold" FontSize="13.5" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="10" Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="TitleCountText" Text="0" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                                     </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                                </StackPanel>
+                                <TextBlock x:Name="TitleSectionDesc" Text="{loc:Loc FluidDrag_Title_Desc_Blacklist}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <ui:TextBox x:Name="NewTitleBox" PlaceholderText="{loc:Loc FluidDrag_AddTitle_Placeholder}" Width="190" Margin="0,0,8,0" KeyDown="OnNewTitleKeyDown"/>
+                                <ui:Button Content="{loc:Loc Common_Add}" Appearance="Primary" Click="OnAddTitleClicked"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock x:Name="TitleEmptyText" Text="{loc:Loc FluidDrag_Title_Empty_Blacklist}"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                   FontSize="12"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,10"
+                                   Visibility="Collapsed"/>
+
+                        <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="TitlesPanel">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,7" Margin="0,2.5">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <ui:SymbolIcon Symbol="DismissCircle24" Foreground="{DynamicResource SystemFillColorCautionBrush}" Margin="0,0,10,0"/>
+                                                    <TextBlock Text="{Binding}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                                <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent" Padding="6,4" Click="OnRemoveTitleClicked" Tag="{Binding}" ToolTip="{loc:Loc Common_Clear}"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

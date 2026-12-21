@@ -42,61 +42,69 @@ public static class ScreenshotCaptureService
 
         AppLogger.Info("ScreenshotCapture", $"Starting screenshot capture session (Language: {languageCode}, Resolution: {targetWidth}x{targetHeight})...");
 
-        // 1. 言語の設定（ストア掲載用に英語または指定言語を適用）
-        LocalizationService.Instance.CurrentLanguageCode = languageCode;
+        // 1. 言語の一時設定（ユーザー設定ファイルを上書きせず、撮影後に元の言語へ復元）
+        string previousLanguage = LocalizationService.Instance.CurrentLanguageCode;
+        LocalizationService.Instance.SetTemporaryLanguage(languageCode);
 
-        // 2. ダークテーマの適用（視認性と Fluent UI の美しいコントラストを確保）
-        ApplicationThemeManager.Apply(ApplicationTheme.Dark);
-
-        // 3. ウィンドウサイズの設定
-        mainWindow.WindowState = WindowState.Normal;
-        mainWindow.Width = targetWidth;
-        mainWindow.Height = targetHeight;
-        mainWindow.Show();
-        mainWindow.Activate();
-        mainWindow.UpdateLayout();
-
-        // 初期描画待機（テーマやリソースの解決待ち）
-        await Task.Delay(1000);
-
-        // 撮影対象画面の定義 (モジュールID, 出力ファイル名, 説明)
-        var screens = new (string ModuleId, string FileName, string Description)[]
+        try
         {
-            ("Dashboard", "Screenshot_01_Overview.png", "Suite Overview - 5 Powerful Productivity Modules"),
-            ("FluidDrag", "Screenshot_02_FluidDrag.png", "FluidDrag - Intuitively Drag Windows Anywhere"),
-            ("FocusDimmer", "Screenshot_03_FocusDimmer.png", "FocusDimmer - Dim Background Windows for Deep Focus"),
-            ("SnapTrans", "Screenshot_04_SnapTrans.png", "SnapTrans - Snipping OCR, AI Translation & TTS"),
-            ("SwiftVolume", "Screenshot_05_SwiftVolume.png", "SwiftVolume - Mouse Wheel Volume HUD & App Mixer"),
-            ("OmniGlance", "Screenshot_06_OmniGlance.png", "OmniGlance - Device Batteries & Performance Island"),
-        };
+            // 2. ダークテーマの適用（視認性と Fluent UI の美しいコントラストを確保）
+            ApplicationThemeManager.Apply(ApplicationTheme.Dark);
 
-        foreach (var screen in screens)
-        {
-            AppLogger.Info("ScreenshotCapture", $"Capturing screen: {screen.ModuleId} -> {screen.FileName} ({screen.Description})");
-
-            // 画面遷移
-            mainWindow.NavigateToModule(screen.ModuleId);
-            if (screen.ModuleId == "Dashboard")
-            {
-                mainWindow.RefreshDashboardState();
-            }
-
-            // UIレイアウトとアニメーションの完了を待機
-            await Task.Delay(800);
+            // 3. ウィンドウサイズの設定
+            mainWindow.WindowState = WindowState.Normal;
+            mainWindow.Width = targetWidth;
+            mainWindow.Height = targetHeight;
+            mainWindow.Show();
+            mainWindow.Activate();
             mainWindow.UpdateLayout();
 
-            string destFile = Path.Combine(outputDir, screen.FileName);
-            CaptureVisualToFile(mainWindow, destFile, targetWidth, targetHeight);
+            // 初期描画待機（テーマやリソースの解決待ち）
+            await Task.Delay(1000);
 
-            // Dashboard の場合は Screenshot_01_Dashboard.png にもエイリアスコピーを保存
-            if (screen.FileName == "Screenshot_01_Overview.png")
+            // 撮影対象画面の定義 (モジュールID, 出力ファイル名, 説明)
+            var screens = new (string ModuleId, string FileName, string Description)[]
             {
-                string dashboardAlias = Path.Combine(outputDir, "Screenshot_01_Dashboard.png");
-                File.Copy(destFile, dashboardAlias, true);
-            }
-        }
+                ("Dashboard", "Screenshot_01_Overview.png", "Suite Overview - 5 Powerful Productivity Modules"),
+                ("FluidDrag", "Screenshot_02_FluidDrag.png", "FluidDrag - Intuitively Drag Windows Anywhere"),
+                ("FocusDimmer", "Screenshot_03_FocusDimmer.png", "FocusDimmer - Dim Background Windows for Deep Focus"),
+                ("SnapTrans", "Screenshot_04_SnapTrans.png", "SnapTrans - Snipping OCR, AI Translation & TTS"),
+                ("SwiftVolume", "Screenshot_05_SwiftVolume.png", "SwiftVolume - Mouse Wheel Volume HUD & App Mixer"),
+                ("OmniGlance", "Screenshot_06_OmniGlance.png", "OmniGlance - Device Batteries & Performance Island"),
+            };
 
-        AppLogger.Info("ScreenshotCapture", $"All screenshots captured successfully in {outputDir}");
+            foreach (var screen in screens)
+            {
+                AppLogger.Info("ScreenshotCapture", $"Capturing screen: {screen.ModuleId} -> {screen.FileName} ({screen.Description})");
+
+                // 画面遷移
+                mainWindow.NavigateToModule(screen.ModuleId);
+                if (screen.ModuleId == "Dashboard")
+                {
+                    mainWindow.RefreshDashboardState();
+                }
+
+                // UIレイアウトとアニメーションの完了を待機
+                await Task.Delay(800);
+                mainWindow.UpdateLayout();
+
+                string destFile = Path.Combine(outputDir, screen.FileName);
+                CaptureVisualToFile(mainWindow, destFile, targetWidth, targetHeight);
+
+                // Dashboard の場合は Screenshot_01_Dashboard.png にもエイリアスコピーを保存
+                if (screen.FileName == "Screenshot_01_Overview.png")
+                {
+                    string dashboardAlias = Path.Combine(outputDir, "Screenshot_01_Dashboard.png");
+                    File.Copy(destFile, dashboardAlias, true);
+                }
+            }
+
+            AppLogger.Info("ScreenshotCapture", $"All screenshots captured successfully in {outputDir}");
+        }
+        finally
+        {
+            LocalizationService.Instance.SetTemporaryLanguage(previousLanguage);
+        }
     }
 
     /// <summary>

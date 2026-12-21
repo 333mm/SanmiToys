@@ -8,16 +8,16 @@
       mc:Ignorable="d" 
       d:DesignHeight="1000" d:DesignWidth="800"
       Title="{loc:Loc Nav_GeneralSettings}">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,24">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,28">
         <StackPanel MaxWidth="860" HorizontalAlignment="Stretch">
-            
+
             <!-- Header Card -->
             <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{DynamicResource ControlElevationBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="12"
                     Padding="20,16"
-                    Margin="0,0,0,20">
+                    Margin="0,0,0,22">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -34,148 +34,205 @@
 
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="{loc:Loc General_Title}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc General_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0"/>
+                        <TextBlock Text="{loc:Loc General_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Grid>
             </Border>
 
-            <!-- 言語設定 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,12,0,8">
-                <ui:SymbolIcon Symbol="LocalLanguage24" FontSize="16" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc General_LanguageSection}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <!-- Section 1: 言語と起動動作 -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
+                <ui:SymbolIcon Symbol="Power24" FontSize="15" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="0,0,8,0"/>
+                <TextBlock Text="{loc:Loc General_StartupSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
             </StackPanel>
 
-            <ui:CardControl Margin="0,0,0,16">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc General_Language_Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc General_Language_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ComboBox x:Name="LanguageCombo" Width="220" SelectionChanged="OnLanguageSelectionChanged" DisplayMemberPath="DisplayName" SelectedValuePath="Code"/>
-            </ui:CardControl>
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="0,0,0,22">
+                <StackPanel>
+                    <!-- 表示言語 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc General_Language_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc General_Language_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" x:Name="LanguageCombo" Width="210" VerticalAlignment="Center" SelectionChanged="OnLanguageSelectionChanged" DisplayMemberPath="DisplayName" SelectedValuePath="Code"/>
+                    </Grid>
 
-            <!-- 起動と動作 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,8,0,8">
-                <ui:SymbolIcon Symbol="Power24" FontSize="16" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc General_StartupSection}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
 
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc General_Startup_Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc General_Startup_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="StartupSwitch" Checked="OnStartupChanged" Unchecked="OnStartupChanged"/>
-            </ui:CardControl>
+                    <!-- Windows 起動時に自動実行 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc General_Startup_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc General_Startup_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="StartupSwitch" VerticalAlignment="Center" Checked="OnStartupChanged" Unchecked="OnStartupChanged"/>
+                    </Grid>
 
-            <ui:CardControl Margin="0,0,0,16">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc General_MinimizeToTray_Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc General_MinimizeToTray_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="MinimizeToTraySwitch" IsChecked="True" Checked="OnMinimizeToTrayChanged" Unchecked="OnMinimizeToTrayChanged"/>
-            </ui:CardControl>
+                    <Border x:Name="RunAsAdminDivider" Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
 
-            <!-- アップデート (ストア版では非表示) -->
-            <StackPanel x:Name="UpdatesSectionPanel">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,8,0,8">
-                    <ui:SymbolIcon Symbol="ArrowSync24" FontSize="16" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="0,0,8,0"/>
-                    <TextBlock Text="{loc:Loc General_UpdatesSection}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                    <!-- 自動起動時に管理者権限で起動 -->
+                    <Grid x:Name="RunAsAdminRow" Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc General_RunAsAdminStartup_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc General_RunAsAdminStartup_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="RunAsAdminStartupSwitch" VerticalAlignment="Center" Checked="OnRunAsAdminStartupChanged" Unchecked="OnRunAsAdminStartupChanged"/>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- 閉じるボタンでタスクトレイに最小化 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc General_MinimizeToTray_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc General_MinimizeToTray_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="MinimizeToTraySwitch" IsChecked="True" VerticalAlignment="Center" Checked="OnMinimizeToTrayChanged" Unchecked="OnMinimizeToTrayChanged"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Section 2: アップデート -->
+            <StackPanel x:Name="UpdatesSectionPanel" Margin="0,0,0,22">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
+                    <ui:SymbolIcon Symbol="ArrowSync24" FontSize="15" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="0,0,8,0"/>
+                    <TextBlock Text="{loc:Loc General_UpdatesSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                 </StackPanel>
 
-                <ui:CardControl Margin="0,0,0,6">
-                    <ui:CardControl.Header>
-                        <StackPanel>
-                            <TextBlock Text="{loc:Loc General_Updates_Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                            <TextBlock Text="{loc:Loc General_Updates_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
+                <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10">
+                    <StackPanel>
+                        <Grid Margin="18,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{loc:Loc General_Updates_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                <TextBlock Text="{loc:Loc General_Updates_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <ui:ProgressRing x:Name="UpdateProgressRing" IsIndeterminate="True" Visibility="Collapsed" Width="20" Height="20" Margin="0,0,12,0"/>
+                                <ui:Button x:Name="CheckUpdatesBtn"
+                                           Icon="{ui:SymbolIcon ArrowSync24}"
+                                           Content="{loc:Loc General_CheckUpdatesBtn}"
+                                           Appearance="Secondary"
+                                           Click="OnCheckUpdatesClicked"/>
+                                <ui:Button x:Name="ApplyUpdateBtn"
+                                           Icon="{ui:SymbolIcon ArrowDownload24}"
+                                           Content="{loc:Loc General_ApplyUpdateBtn}"
+                                           Appearance="Primary"
+                                           Visibility="Collapsed"
+                                           Margin="8,0,0,0"
+                                           Click="OnApplyUpdateClicked"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                        <Grid Margin="18,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{loc:Loc General_NotifyOnUpdate_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                <TextBlock Text="{loc:Loc General_NotifyOnUpdate_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ui:ToggleSwitch Grid.Column="1" x:Name="NotifyOnUpdateSwitch" IsChecked="True" VerticalAlignment="Center" Checked="OnNotifyOnUpdateChanged" Unchecked="OnNotifyOnUpdateChanged"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <ui:InfoBar x:Name="UpdateInfoBar" IsOpen="False" Margin="0,10,0,0" Severity="Informational"/>
+            </StackPanel>
+
+            <!-- Section 3: 開発者支援 -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,4">
+                <ui:SymbolIcon Symbol="Heart24" FontSize="15" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="0,0,8,0"/>
+                <TextBlock Text="{loc:Loc General_SupportSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            </StackPanel>
+            <TextBlock Text="{loc:Loc General_Support_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="2,0,0,10" TextWrapping="Wrap"/>
+
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="0,0,0,22">
+                <StackPanel>
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc General_Support_JP_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc General_Support_JP_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                    </ui:CardControl.Header>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <ui:ProgressRing x:Name="UpdateProgressRing" IsIndeterminate="True" Visibility="Collapsed" Width="20" Height="20" Margin="0,0,12,0"/>
-                        <ui:Button x:Name="CheckUpdatesBtn" 
-                                   Icon="{ui:SymbolIcon ArrowSync24}" 
-                                   Content="{loc:Loc General_CheckUpdatesBtn}" 
-                                   Appearance="Secondary" 
-                                   Click="OnCheckUpdatesClicked"/>
-                        <ui:Button x:Name="ApplyUpdateBtn" 
-                                   Icon="{ui:SymbolIcon ArrowDownload24}" 
-                                   Content="{loc:Loc General_ApplyUpdateBtn}" 
-                                   Appearance="Primary" 
-                                   Visibility="Collapsed" 
-                                   Margin="8,0,0,0" 
-                                   Click="OnApplyUpdateClicked"/>
-                    </StackPanel>
-                </ui:CardControl>
+                        <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Heart24}" Content="{loc:Loc General_Support_JP_Btn}" Appearance="Primary" VerticalAlignment="Center" Click="OnSupportOfuseClicked"/>
+                    </Grid>
 
-                <ui:CardControl Margin="0,0,0,6">
-                    <ui:CardControl.Header>
-                        <StackPanel>
-                            <TextBlock Text="{loc:Loc General_NotifyOnUpdate_Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                            <TextBlock Text="{loc:Loc General_NotifyOnUpdate_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc General_Support_Global_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc General_Support_Global_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                    </ui:CardControl.Header>
-                    <ui:ToggleSwitch x:Name="NotifyOnUpdateSwitch" IsChecked="True" Checked="OnNotifyOnUpdateChanged" Unchecked="OnNotifyOnUpdateChanged"/>
-                </ui:CardControl>
+                        <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon DrinkCoffee24}" Content="{loc:Loc General_Support_Global_Btn}" Appearance="Primary" VerticalAlignment="Center" Click="OnSupportKoFiClicked"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
 
-                <!-- 更新状態メッセージ -->
-                <ui:InfoBar x:Name="UpdateInfoBar" IsOpen="False" Margin="0,0,0,16" Severity="Informational"/>
+            <!-- Section 4: バージョン情報 -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
+                <ui:SymbolIcon Symbol="Info24" FontSize="15" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="0,0,8,0"/>
+                <TextBlock Text="{loc:Loc General_AboutSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
             </StackPanel>
 
-            <!-- 開発者支援 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,8,0,4">
-                <ui:SymbolIcon Symbol="Heart24" FontSize="16" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc General_SupportSection}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-            <TextBlock Text="{loc:Loc General_Support_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,0,0,12"/>
-
-            <!-- OFUSE -->
-            <ui:CardControl Margin="0,0,0,8">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc General_Support_JP_Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc General_Support_JP_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="18,14"
+                    Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="AppVersionText" Text="SanmiToys v1.0.0" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                        <TextBlock Text="{loc:Loc General_About_Author}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0"/>
                     </StackPanel>
-                </ui:CardControl.Header>
-                <ui:Button Icon="{ui:SymbolIcon Heart24}" 
-                           Content="{loc:Loc General_Support_JP_Btn}" 
-                           Appearance="Primary" 
-                           Click="OnSupportOfuseClicked"/>
-            </ui:CardControl>
-
-            <!-- Ko-fi -->
-            <ui:CardControl Margin="0,0,0,16">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc General_Support_Global_Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc General_Support_Global_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:Button Icon="{ui:SymbolIcon DrinkCoffee24}" 
-                           Content="{loc:Loc General_Support_Global_Btn}" 
-                           Appearance="Primary" 
-                           Click="OnSupportKoFiClicked"/>
-            </ui:CardControl>
-
-            <!-- バージョン情報 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,8,0,8">
-                <ui:SymbolIcon Symbol="Info24" FontSize="16" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc General_AboutSection}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock x:Name="AppVersionText" Text="SanmiToys v1.0.0" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc General_About_Author}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <TextBlock Text="{loc:Loc General_About_Framework}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
-            </ui:CardControl>
+                    <TextBlock Grid.Column="1" Text="{loc:Loc General_About_Framework}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" VerticalAlignment="Center"/>
+                </Grid>
+            </Border>
 
         </StackPanel>
     </ScrollViewer>

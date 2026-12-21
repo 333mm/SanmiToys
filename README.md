@@ -73,3 +73,15 @@ dotnet build SanmiToys.sln
 
 # Run Host application
 dotnet run --project src/SanmiToys.Host/SanmiToys.Host.csproj
+```
+
+## 📦 Publishing an auto-update release
+
+Push a semantic-version tag to publish the Win32 installer and Velopack update feed to GitHub Releases. The workflow automatically preserves the previous feed to generate delta updates.
+
+```powershell
+git tag v1.0.0-beta.223
+git push origin v1.0.0-beta.223
+```
+
+Tags containing a prerelease suffix such as `-beta.223` are published as GitHub prereleases; normal tags such as `v1.0.0` are published as stable releases.

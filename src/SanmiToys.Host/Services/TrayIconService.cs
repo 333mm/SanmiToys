@@ -19,6 +19,8 @@ public class TrayIconService : IDisposable
     private readonly Action _exitAppAction;
     private readonly Dictionary<string, MenuItem> _moduleMenuItems = new();
     private readonly ContextMenu _contextMenu;
+    private string? _availableUpdateVersion;
+    private Action? _onUpdateClickedAction;
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
@@ -128,7 +130,14 @@ public class TrayIconService : IDisposable
         };
         _notifyIcon.BalloonTipClicked += (s, e) =>
         {
-            _showMainWindowAction();
+            if (_onUpdateClickedAction != null)
+            {
+                _onUpdateClickedAction();
+            }
+            else
+            {
+                _showMainWindowAction();
+            }
         };
 
         SanmiToys.Core.Services.LocalizationService.Instance.LanguageChanged += UpdateMenuState;
@@ -144,6 +153,13 @@ public class TrayIconService : IDisposable
         catch { }
     }
 
+    public void SetAvailableUpdate(string? version, Action? onUpdateClicked = null)
+    {
+        _availableUpdateVersion = version;
+        _onUpdateClickedAction = onUpdateClicked;
+        UpdateMenuState();
+    }
+
     public void BuildContextMenu()
     {
         _contextMenu.Items.Clear();
@@ -157,6 +173,22 @@ public class TrayIconService : IDisposable
             IsEnabled = false
         };
         _contextMenu.Items.Add(titleItem);
+
+        if (!string.IsNullOrWhiteSpace(_availableUpdateVersion))
+        {
+            var updateItem = new MenuItem
+            {
+                Header = string.Format(loc["Nav_UpdateVersion"], _availableUpdateVersion),
+                FontWeight = FontWeights.SemiBold
+            };
+            updateItem.Click += (_, _) =>
+            {
+                if (_onUpdateClickedAction != null) _onUpdateClickedAction();
+                else _showMainWindowAction();
+            };
+            _contextMenu.Items.Add(updateItem);
+        }
+
         _contextMenu.Items.Add(new Separator());
 
         foreach (var module in _modules)

@@ -144,6 +144,21 @@ public class UpdateService
         return asmVersion != null ? $"{asmVersion.Major}.{asmVersion.Minor}.{asmVersion.Build}" : "1.0.0";
     }
 
+    /// <summary>
+    /// 指定されたチェック結果が新しい未通知バージョンかどうかを判定し、該当する場合は UpdateFound を発火します。
+    /// </summary>
+    internal bool PublishIfNewUpdate(UpdateCheckResult result)
+    {
+        LatestResult = result;
+        if (result.HasUpdate && !string.Equals(result.LatestVersion, _lastNotifiedUpdateVersion, StringComparison.OrdinalIgnoreCase))
+        {
+            _lastNotifiedUpdateVersion = result.LatestVersion;
+            UpdateFound?.Invoke(result);
+            return true;
+        }
+        return false;
+    }
+
     public async Task<UpdateCheckResult> CheckForUpdatesAsync()
     {
         string currentVersion = GetCurrentVersionString();
@@ -162,13 +177,7 @@ public class UpdateService
             result = await CheckGitHubReleasesAsync(currentVersion);
         }
 
-        LatestResult = result;
-
-        if (result.HasUpdate && result.LatestVersion != _lastNotifiedUpdateVersion)
-        {
-            _lastNotifiedUpdateVersion = result.LatestVersion;
-            UpdateFound?.Invoke(result);
-        }
+        PublishIfNewUpdate(result);
 
         return result;
     }
@@ -195,7 +204,12 @@ public class UpdateService
                 );
             }
 
-            AppLogger.Info("UpdateService", $"Velopack reports no updates available. Current={currentVersion}");
+            AppLogger.Info("UpdateService", $"Velopack reports no updates available. Current={currentVersion}. Double-checking GitHub Releases.");
+            var ghFallback = await CheckGitHubReleasesAsync(currentVersion);
+            if (ghFallback.HasUpdate)
+            {
+                return ghFallback;
+            }
             return new UpdateCheckResult(
                 HasUpdate: false,
                 CurrentVersion: currentVersion,

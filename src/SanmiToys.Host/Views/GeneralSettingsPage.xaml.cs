@@ -24,15 +24,16 @@ public partial class GeneralSettingsPage : Page
         // バージョン情報表示
         AppVersionText.Text = $"SanmiToys v{UpdateService.Instance.GetCurrentVersionString()}";
 
-        // 言語一覧設定
-        LanguageCombo.ItemsSource = LocalizationService.SupportedLanguages;
+        // 言語一覧設定（先にインスタンスを初期化してシステム言語表記を反映）
         var currentLang = LocalizationService.Instance.CurrentLanguageCode;
-        var selectedOpt = LocalizationService.SupportedLanguages.FirstOrDefault(l => l.Code == currentLang) 
+        LanguageCombo.ItemsSource = LocalizationService.SupportedLanguages;
+        var selectedOpt = LocalizationService.SupportedLanguages.FirstOrDefault(l => l.Code == currentLang)
                           ?? LocalizationService.SupportedLanguages[0];
         LanguageCombo.SelectedItem = selectedOpt;
 
         // スタートアップ＆トレイ設定
         StartupSwitch.IsChecked = StartupManager.IsStartupEnabled();
+        RunAsAdminStartupSwitch.IsChecked = StartupManager.IsRunAsAdminOnStartupEnabled();
         MinimizeToTraySwitch.IsChecked = SettingsService.Instance.GetGeneralSetting("MinimizeToTray", true);
         NotifyOnUpdateSwitch.IsChecked = SettingsService.Instance.GetGeneralSetting("NotifyOnUpdate", true);
 
@@ -58,7 +59,44 @@ public partial class GeneralSettingsPage : Page
     private void OnStartupChanged(object sender, RoutedEventArgs e)
     {
         if (_isInitializing) return;
-        StartupManager.SetStartup(StartupSwitch.IsChecked == true);
+        bool enable = StartupSwitch.IsChecked == true;
+        StartupManager.SetStartup(enable);
+        if (!enable)
+        {
+            _isInitializing = true;
+            RunAsAdminStartupSwitch.IsChecked = false;
+            _isInitializing = false;
+        }
+    }
+
+    private void OnRunAsAdminStartupChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        bool enable = RunAsAdminStartupSwitch.IsChecked == true;
+
+        if (enable && !SanmiToys.Core.Helpers.ElevationHelper.IsRunningAsAdministrator)
+        {
+            // 非管理者状態から ON にした場合は UAC 昇格再起動してタスクスケジューラ登録を完了させる
+            SettingsService.Instance.SetGeneralSetting(StartupManager.RunAsAdminSettingKey, true);
+            SettingsService.Instance.Flush();
+            if (!SanmiToys.Core.Helpers.ElevationHelper.RestartAsAdministrator("GeneralSettings"))
+            {
+                // UAC キャンセル時は元に戻す
+                SettingsService.Instance.SetGeneralSetting(StartupManager.RunAsAdminSettingKey, false);
+                _isInitializing = true;
+                RunAsAdminStartupSwitch.IsChecked = false;
+                _isInitializing = false;
+            }
+            return;
+        }
+
+        StartupManager.SetRunAsAdminOnStartup(enable);
+        if (enable)
+        {
+            _isInitializing = true;
+            StartupSwitch.IsChecked = true;
+            _isInitializing = false;
+        }
     }
 
     private void OnMinimizeToTrayChanged(object sender, RoutedEventArgs e)

@@ -161,7 +161,7 @@ public static class FreezeWatchdogService
                         sb.AppendLine($"無応答時間: {pendingMs / 1000.0:F1} 秒");
                         try
                         {
-                            var proc = Process.GetCurrentProcess();
+                            using var proc = Process.GetCurrentProcess();
                             sb.AppendLine($"プロセスID: {proc.Id}");
                             sb.AppendLine($"ワーキングセット: {proc.WorkingSet64 / 1024 / 1024} MB");
                             sb.AppendLine($"スレッド数: {proc.Threads.Count}");

@@ -74,30 +74,23 @@ public class SanmiToysPageProvider : INavigationViewPageProvider
         return newPage;
     }
 
-    public void WarmupPagesAsync()
+    /// <summary>
+    /// ウィンドウ非表示時に Dashboard 以外の重い設定ページキャッシュを解放し、常駐メモリを大幅に削減します。
+    /// </summary>
+    public void ReleaseInactiveSettingsPages()
     {
-        var pageTypes = new[]
+        var keysToRemove = new List<Type>();
+        foreach (var kv in _pageCache)
         {
-            typeof(FluidDragPage),
-            typeof(SwiftVolumePage),
-            typeof(FocusDimmerPage),
-            typeof(SnapTransPage),
-            typeof(OmniGlancePage),
-            typeof(GeneralSettingsPage)
-        };
-
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
-        if (dispatcher == null) return;
-
-        foreach (var type in pageTypes)
-        {
-            dispatcher.InvokeAsync(() =>
+            if (kv.Key != typeof(DashboardPage))
             {
-                if (!_pageCache.ContainsKey(type))
-                {
-                    GetPage(type);
-                }
-            }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                keysToRemove.Add(kv.Key);
+            }
+        }
+
+        foreach (var key in keysToRemove)
+        {
+            _pageCache.Remove(key);
         }
     }
 }
@@ -113,6 +106,8 @@ public partial class MainWindow : FluentWindow
     private string _latestDetectedVersion = string.Empty;
     private string _updateReleaseUrl = string.Empty;
     private bool _isCheckingOrUpdating = false;
+    private UpdateNotificationToastWindow? _updateToastWindow;
+    private string _lastToastedVersion = string.Empty;
 
     public MainWindow(List<IToyModule> modules)
     {
@@ -121,6 +116,18 @@ public partial class MainWindow : FluentWindow
 
         _pageProvider = new SanmiToysPageProvider(_modules, NavigateToModule);
         RootNav.SetPageProviderService(_pageProvider);
+        RootNav.Navigated += (_, args) =>
+        {
+            if (args.Page is UIElement pageElement)
+            {
+                SanmiToys.Core.Helpers.UiAnimationHelper.AnimateEntrance(
+                    pageElement,
+                    offsetY: 12,
+                    fromScale: 0.985,
+                    durationMs: 210,
+                    useSpringScale: false);
+            }
+        };
 
         _trayService = new TrayIconService(_modules, ShowWindow, ExitApplication);
 
@@ -134,34 +141,14 @@ public partial class MainWindow : FluentWindow
 
             if (UpdateService.Instance.LatestResult is { HasUpdate: true } cached)
             {
-                _hasUpdateAvailable = true;
-                _latestDetectedVersion = cached.LatestVersion;
-                _updateReleaseUrl = cached.ReleaseUrl;
-                ApplyUpdateAvailableUI();
+                HandleUpdateDetected(cached);
             }
 
+            // 15分間隔で新規リリースの配信を監視し、検知時にデスクトップ通知トースト＆トレイ通知を発火
             UpdateService.Instance.StartPeriodicUpdateCheck(result =>
             {
-                Dispatcher.InvokeAsync(() =>
-                {
-                    _hasUpdateAvailable = true;
-                    _latestDetectedVersion = result.LatestVersion;
-                    _updateReleaseUrl = result.ReleaseUrl;
-
-                    var loc = SanmiToys.Core.Services.LocalizationService.Instance;
-                    string title = loc["Nav_UpdateNotificationTitle"];
-                    string msg = string.Format(loc["Nav_UpdateNotificationBody"], result.LatestVersion);
-
-                    // Windows 通知オプション判定 (設定で有効な場合のみトースト通知)
-                    bool notifyEnabled = SanmiToys.Core.Services.SettingsService.Instance.GetGeneralSetting("NotifyOnUpdate", true);
-                    if (notifyEnabled)
-                    {
-                        _trayService.ShowBalloonTip(title, msg);
-                    }
-
-                    ApplyUpdateAvailableUI();
-                });
-            }, TimeSpan.FromHours(1));
+                Dispatcher.InvokeAsync(() => HandleUpdateDetected(result));
+            }, TimeSpan.FromMinutes(15));
         }
 
         SanmiToys.Core.Services.LocalizationService.Instance.LanguageChanged += () =>
@@ -194,8 +181,6 @@ public partial class MainWindow : FluentWindow
             {
                 SanmiToys.Core.Services.AppLogger.Warn("Host", $"Initial navigation warning: {ex.Message}");
             }
-
-            _pageProvider.WarmupPagesAsync();
         };
 
         this.Closing += OnWindowClosing;
@@ -210,7 +195,12 @@ public partial class MainWindow : FluentWindow
     private void ApplyUpdateAvailableUI()
     {
         var loc = SanmiToys.Core.Services.LocalizationService.Instance;
+        bool wasHidden = UpdateBadgeContainer.Visibility != Visibility.Visible;
         UpdateBadgeContainer.Visibility = Visibility.Visible;
+        if (wasHidden)
+        {
+            SanmiToys.Core.Helpers.UiAnimationHelper.AnimateEntrance(UpdateBadgeContainer, offsetY: 8, fromScale: 0.92, durationMs: 220);
+        }
         DirectUpdateBtn.Appearance = Wpf.Ui.Controls.ControlAppearance.Primary;
         UpdateBtnIcon.Symbol = Wpf.Ui.Controls.SymbolRegular.ArrowDownload24;
         UpdateBtnIcon.Visibility = Visibility.Visible;
@@ -239,6 +229,65 @@ public partial class MainWindow : FluentWindow
         DirectUpdateBtn.ToolTip = null;
     }
 
+    private void HandleUpdateDetected(UpdateCheckResult result)
+    {
+        if (!result.HasUpdate) return;
+
+        _hasUpdateAvailable = true;
+        _latestDetectedVersion = result.LatestVersion;
+        _updateReleaseUrl = result.ReleaseUrl;
+
+        ApplyUpdateAvailableUI();
+        _trayService.SetAvailableUpdate(result.LatestVersion, () =>
+        {
+            ShowWindow();
+            StartDirectUpdateFlow();
+        });
+
+        bool notifyEnabled = SanmiToys.Core.Services.SettingsService.Instance.GetGeneralSetting("NotifyOnUpdate", true);
+        if (!notifyEnabled) return;
+        if (string.Equals(_lastToastedVersion, result.LatestVersion, StringComparison.OrdinalIgnoreCase)) return;
+
+        _lastToastedVersion = result.LatestVersion;
+
+        var loc = SanmiToys.Core.Services.LocalizationService.Instance;
+        string title = loc["Nav_UpdateNotificationTitle"];
+        string msg = string.Format(loc["Nav_UpdateNotificationBody"], result.LatestVersion);
+
+        // Windows 11 集中モードや AUMID 制約に左右されないモダンな独自トースト通知を表示 + バルーン通知も併送
+        try
+        {
+            _updateToastWindow?.Close();
+        }
+        catch { }
+
+        _updateToastWindow = new UpdateNotificationToastWindow(
+            result.LatestVersion,
+            onUpdateNow: () =>
+            {
+                ShowWindow();
+                StartDirectUpdateFlow();
+            });
+        _updateToastWindow.Closed += (_, _) => _updateToastWindow = null;
+        _updateToastWindow.Show();
+
+        _trayService.ShowBalloonTip(title, msg);
+    }
+
+    private void OnGeneralSettingsNavClicked(object sender, RoutedEventArgs e)
+    {
+        if (RootNav.SelectedItem is not NavigationViewItem selected || selected.TargetPageType != typeof(GeneralSettingsPage))
+        {
+            NavigateToModule("GeneralSettings");
+        }
+    }
+
+    private void StartDirectUpdateFlow()
+    {
+        if (_isCheckingOrUpdating || !_hasUpdateAvailable) return;
+        OnDirectUpdateBtnClicked(DirectUpdateBtn, new RoutedEventArgs());
+    }
+
     private async void OnDirectUpdateBtnClicked(object sender, RoutedEventArgs e)
     {
         if (_isCheckingOrUpdating) return;
@@ -255,26 +304,24 @@ public partial class MainWindow : FluentWindow
             UpdateBtnRing.Visibility = Visibility.Visible;
             UpdateBtnText.Text = loc["Nav_ApplyingUpdate"];
 
-            if (UpdateService.Instance.IsVelopackInstalled)
+            bool canUseVelopack = UpdateService.Instance.IsVelopackInstalled
+                                  && (UpdateService.Instance.LatestResult?.IsVelopack ?? true);
+            bool applied = false;
+
+            if (canUseVelopack)
             {
-                bool success = await UpdateService.Instance.DownloadAndApplyVelopackUpdateAsync(progress =>
+                applied = await UpdateService.Instance.DownloadAndApplyVelopackUpdateAsync(progress =>
                 {
                     Dispatcher.InvokeAsync(() =>
                     {
                         UpdateBtnText.Text = string.Format(loc["Nav_UpdatingProgress"], progress);
                     });
                 });
-
-                if (!success)
-                {
-                    UpdateBtnText.Text = loc["Nav_UpdateFailed"];
-                    await Task.Delay(2500);
-                    NavigateToModule("GeneralSettings");
-                }
             }
-            else
+
+            if (!applied)
             {
-                // ポータブル版 / 開発環境時は Releases ページを開く
+                // ポータブル版・開発環境・Velopack 適用失敗時は Releases ページを開く
                 string url = !string.IsNullOrEmpty(_updateReleaseUrl)
                     ? _updateReleaseUrl
                     : $"https://github.com/{UpdateService.DefaultGitHubRepo}/releases";
@@ -330,6 +377,7 @@ public partial class MainWindow : FluentWindow
     public void ExitApplication()
     {
         _isRealExit = true;
+        try { _updateToastWindow?.Close(); } catch { }
         _trayService.Dispose();
         foreach (var mod in _modules)
         {
@@ -344,6 +392,9 @@ public partial class MainWindow : FluentWindow
         {
             e.Cancel = true;
             this.Hide();
+            // 非表示時に重い設定ページのビジュアルツリーキャッシュを解放してからワーキングセットをトリム
+            _pageProvider.ReleaseInactiveSettingsPages();
+            SanmiToys.Core.Helpers.MemoryTrimHelper.TrimWorkingSetDelayed(1500);
         }
     }
 

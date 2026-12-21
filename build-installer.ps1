@@ -58,6 +58,12 @@ if ($Clean) {
 }
 
 # 3. dotnet publish（Release ビルド）
+# 旧ランタイムの DLL が新しいタイムスタンプで残留して deps.json と不整合になるのを防ぐため、毎回 publish 出力先をクリーンにする
+if (Test-Path $publishDir) {
+    Write-Host "`nCleaning previous publish directory: $publishDir" -ForegroundColor Gray
+    Remove-Item -Recurse -Force $publishDir
+}
+
 Write-Host "`n[Step 1/3] Publishing .NET 8 Release binaries..." -ForegroundColor Yellow
 dotnet publish src/SanmiToys.Host/SanmiToys.Host.csproj `
     -c Release `
@@ -72,6 +78,38 @@ dotnet publish src/SanmiToys.Host/SanmiToys.Host.csproj `
 if ($LASTEXITCODE -ne 0) {
     Write-Error "dotnet publish failed!"
     exit 1
+}
+
+# deps.json が要求するアセンブリバージョンと publish 出力先の実 DLL バージョンが一致することを検証
+Write-Host "Verifying deployed assembly versions against SanmiToys.Host.deps.json..." -ForegroundColor Gray
+$depsJsonPath = Join-Path $publishDir "SanmiToys.Host.deps.json"
+if (Test-Path $depsJsonPath) {
+    $depsData = Get-Content $depsJsonPath -Raw | ConvertFrom-Json
+    $versionMismatches = @()
+    foreach ($targetProp in $depsData.targets.PSObject.Properties) {
+        foreach ($pkgProp in $targetProp.Value.PSObject.Properties) {
+            if ($pkgProp.Value.runtime) {
+                foreach ($rtProp in $pkgProp.Value.runtime.PSObject.Properties) {
+                    $dllName = [System.IO.Path]::GetFileName($rtProp.Name)
+                    $expectedVer = $rtProp.Value.assemblyVersion
+                    if ($expectedVer) {
+                        $dllFullPath = (Resolve-Path (Join-Path $publishDir $dllName) -ErrorAction SilentlyContinue)
+                        if ($dllFullPath) {
+                            $actualVer = [System.Reflection.AssemblyName]::GetAssemblyName($dllFullPath.Path).Version.ToString()
+                            if ($actualVer -ne $expectedVer) {
+                                $versionMismatches += "$dllName (expected=$expectedVer, actual=$actualVer, pkg=$($pkgProp.Name))"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if ($versionMismatches.Count -gt 0) {
+        Write-Error ("Assembly version mismatch detected in publish output:`n - " + ($versionMismatches -join "`n - "))
+        exit 1
+    }
+    Write-Host "  -> All deployed DLL versions match deps.json." -ForegroundColor Green
 }
 
 # 4. Win32 (Velopack) パッケージ生成

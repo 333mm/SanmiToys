@@ -1,8 +1,10 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -22,6 +24,11 @@ namespace SanmiToys.Modules.SnapTrans.Views;
 
 public partial class SnippingWindow : Window
 {
+    private const uint VkEscape = 0x1B;
+
+    private static CancellationTokenSource? _activeCts;
+    private static long _activeSequence;
+
     private readonly SnapTransSettings _settings;
     private readonly OcrService _ocrService;
     private readonly TranslationService _translationService;
@@ -31,6 +38,9 @@ public partial class SnippingWindow : Window
     private readonly System.Drawing.Rectangle _virtualBounds;
     private Point _startPoint;
     private bool _isDragging = false;
+    private bool _isClosing = false;
+    private IntPtr _escapeHookId = IntPtr.Zero;
+    private NativeMethods.LowLevelKeyboardProc? _escapeHookProc;
 
     public SnippingWindow(Bitmap capturedFullBitmap, System.Drawing.Rectangle virtualBounds, SnapTransSettings settings, OcrService ocrService, TranslationService translationService, TextToSpeechService ttsService)
     {
@@ -59,19 +69,118 @@ public partial class SnippingWindow : Window
                 exStyle | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE);
         };
 
+        this.Loaded += (_, _) =>
+        {
+            StartEscapeHook();
+            if (UiAnimationHelper.IsAnimationEnabled && this.Content is UIElement rootContent)
+            {
+                rootContent.BeginAnimation(
+                    UIElement.OpacityProperty,
+                    new System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(130))
+                    {
+                        EasingFunction = UiAnimationHelper.GetCubicEaseOut()
+                    });
+            }
+        };
+
         this.KeyDown += (s, e) =>
         {
-            if (e.Key == Key.Escape) Close();
+            if (e.Key == Key.Escape) SafeClose();
         };
 
         this.Closed += (s, e) =>
         {
+            _isClosing = true;
+            _isDragging = false;
+            StopEscapeHook();
             _capturedFullBitmap.Dispose();
         };
     }
 
+    private void SafeClose()
+    {
+        if (_isClosing) return;
+        _isClosing = true;
+        _isDragging = false;
+        StopEscapeHook();
+        try
+        {
+            Close();
+        }
+        catch { }
+    }
+
+    private void StartEscapeHook()
+    {
+        if (_escapeHookId != IntPtr.Zero || _isClosing) return;
+
+        try
+        {
+            _escapeHookProc = EscapeHookCallback;
+            using var curProcess = Process.GetCurrentProcess();
+            using var curModule = curProcess.MainModule;
+            var hModule = curModule != null ? NativeMethods.GetModuleHandle(curModule.ModuleName) : IntPtr.Zero;
+            _escapeHookId = NativeMethods.SetWindowsHookEx(NativeMethods.WH_KEYBOARD_LL, _escapeHookProc, hModule, 0);
+        }
+        catch
+        {
+            _escapeHookId = IntPtr.Zero;
+            _escapeHookProc = null;
+        }
+    }
+
+    private void StopEscapeHook()
+    {
+        if (_escapeHookId != IntPtr.Zero)
+        {
+            try
+            {
+                NativeMethods.UnhookWindowsHookEx(_escapeHookId);
+            }
+            catch { }
+            _escapeHookId = IntPtr.Zero;
+            _escapeHookProc = null;
+        }
+    }
+
+    private IntPtr EscapeHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode >= 0 && !_isClosing)
+        {
+            int msg = wParam.ToInt32();
+            if (msg == NativeMethods.WM_KEYDOWN || msg == NativeMethods.WM_SYSKEYDOWN)
+            {
+                var kbd = Marshal.PtrToStructure<NativeMethods.KBDLLHOOKSTRUCT>(lParam);
+                if (kbd.vkCode == VkEscape)
+                {
+                    Dispatcher.InvokeAsync(SafeClose);
+                }
+            }
+        }
+
+        return NativeMethods.CallNextHookEx(_escapeHookId, nCode, wParam, lParam);
+    }
+
+    private static void CancelPendingTranslation(long seq)
+    {
+        if (Interlocked.Read(ref _activeSequence) != seq) return;
+        try
+        {
+            _activeCts?.Cancel();
+        }
+        catch { }
+    }
+
     private void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (e.ChangedButton == MouseButton.Right)
+        {
+            SafeClose();
+            return;
+        }
+
+        if (e.ChangedButton != MouseButton.Left) return;
+
         _startPoint = e.GetPosition(this);
         _isDragging = true;
         SelectionRect.Visibility = Visibility.Visible;
@@ -109,7 +218,7 @@ public partial class SnippingWindow : Window
 
         if (w < 10 || h < 10)
         {
-            Close();
+            SafeClose();
             return;
         }
 
@@ -124,7 +233,7 @@ public partial class SnippingWindow : Window
 
         if (cropW < 5 || cropH < 5)
         {
-            Close();
+            SafeClose();
             return;
         }
 
@@ -141,8 +250,34 @@ public partial class SnippingWindow : Window
         double overlayPosX = this.Left + x;
         double overlayPosY = this.Top + y + h + 10;
 
-        // スニッピング画面を即座に破棄・終了（一切のフリーズを根絶）
-        Close();
+        Point anchorTopLeftPhys;
+        Point anchorBottomRightPhys;
+        try
+        {
+            anchorTopLeftPhys = this.PointToScreen(new Point(x, y));
+            anchorBottomRightPhys = this.PointToScreen(new Point(x + w, y + h));
+        }
+        catch
+        {
+            anchorTopLeftPhys = new Point(this.Left + x, this.Top + y);
+            anchorBottomRightPhys = new Point(this.Left + x + w, this.Top + y + h);
+        }
+
+        int anchorLeft = (int)Math.Round(Math.Min(anchorTopLeftPhys.X, anchorBottomRightPhys.X));
+        int anchorTop = (int)Math.Round(Math.Min(anchorTopLeftPhys.Y, anchorBottomRightPhys.Y));
+        int anchorRight = (int)Math.Round(Math.Max(anchorTopLeftPhys.X, anchorBottomRightPhys.X));
+        int anchorBottom = (int)Math.Round(Math.Max(anchorTopLeftPhys.Y, anchorBottomRightPhys.Y));
+
+        // 先行のスニッピング翻訳が進行中ならキャンセルし、今回の処理に世代・キャンセルトークンを割り当てる
+        try { _activeCts?.Cancel(); } catch { }
+        try { _activeCts?.Dispose(); } catch { }
+        var cts = new CancellationTokenSource();
+        _activeCts = cts;
+        long seq = Interlocked.Increment(ref _activeSequence);
+
+        // スニッピング画面を即座に破棄・終了し、読み込みインジケーターを表示（Esc でキャンセル可能）
+        SafeClose();
+        TranslationLoadingIndicator.ShowShared(overlayPosX, overlayPosY, () => CancelPendingTranslation(seq));
 
         // バックグラウンドで完全非同期に OCR & 翻訳を実行
         _ = Task.Run(async () =>
@@ -151,11 +286,21 @@ public partial class SnippingWindow : Window
             {
                 using (croppedBitmap)
                 {
-                    var ocrDetails = await _ocrService.PerformOcrDetailedAsync(croppedBitmap, _settings.OcrLanguage);
+                    var ocrDetails = await _ocrService.PerformOcrDetailedAsync(croppedBitmap, _settings.OcrLanguage, cts.Token);
+                    if (cts.IsCancellationRequested || Interlocked.Read(ref _activeSequence) != seq)
+                    {
+                        return;
+                    }
+
                     if (!ocrDetails.Success)
                     {
                         System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
                         {
+                            if (Interlocked.Read(ref _activeSequence) == seq)
+                            {
+                                TranslationLoadingIndicator.HideShared();
+                            }
+                            if (cts.IsCancellationRequested || Interlocked.Read(ref _activeSequence) != seq) return;
                             ErrorDialogService.ShowError(
                                 SanmiToys.Core.Services.LocalizationService.Instance["SnapTrans_Error_OcrFailed"],
                                 ocrDetails.ErrorMessage,
@@ -169,26 +314,27 @@ public partial class SnippingWindow : Window
 
                     if (_settings.AutoCopyToClipboard && _settings.CopyOcrToClipboard && !_settings.CopyTranslationToClipboard)
                     {
-                        System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
-                        {
-                            try { System.Windows.Clipboard.SetText(ocrText); } catch { }
-                        });
+                        _ = FastClipboardHelper.SetTextAsync(ocrText);
                     }
 
-                    string translatedText = await _translationService.TranslateAsync(ocrText, _settings);
+                    string translatedText = await _translationService.TranslateAsync(ocrText, _settings, cts.Token);
+                    if (cts.IsCancellationRequested || Interlocked.Read(ref _activeSequence) != seq)
+                    {
+                        return;
+                    }
 
                     if (_settings.AutoCopyToClipboard && _settings.CopyTranslationToClipboard)
                     {
-                        System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
-                        {
-                            try { System.Windows.Clipboard.SetText(translatedText); } catch { }
-                        });
+                        _ = FastClipboardHelper.SetTextAsync(translatedText);
                     }
 
                     System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
                     {
+                        if (cts.IsCancellationRequested || Interlocked.Read(ref _activeSequence) != seq) return;
+                        TranslationLoadingIndicator.HideShared();
+
                         var overlay = new ResultOverlay(translatedText, _ttsService);
-                        overlay.SetPosition(overlayPosX, overlayPosY);
+                        overlay.SetPositionFromPhysicalAnchor(anchorLeft, anchorTop, anchorRight, anchorBottom, preferBelow: true);
                         overlay.Show();
                         try { overlay.Activate(); } catch { }
 
@@ -199,10 +345,22 @@ public partial class SnippingWindow : Window
                     });
                 }
             }
+            catch (OperationCanceledException)
+            {
+                if (Interlocked.Read(ref _activeSequence) == seq)
+                {
+                    TranslationLoadingIndicator.HideShared();
+                }
+            }
             catch (Exception ex)
             {
                 System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
                 {
+                    if (Interlocked.Read(ref _activeSequence) == seq)
+                    {
+                        TranslationLoadingIndicator.HideShared();
+                    }
+                    if (cts.IsCancellationRequested || Interlocked.Read(ref _activeSequence) != seq) return;
                     ErrorDialogService.ShowError(
                         SanmiToys.Core.Services.LocalizationService.Instance["SnapTrans_Error_CaptureTranslation"],
                         ex.Message,

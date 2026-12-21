@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Windows.Globalization;
 using Windows.Graphics.Imaging;
@@ -26,8 +27,12 @@ public class OcrResultDetails
 
 public class OcrService
 {
-    public async Task<OcrResultDetails> PerformOcrDetailedAsync(Bitmap sourceBitmap, string targetLangTag = "Auto")
+    public async Task<OcrResultDetails> PerformOcrDetailedAsync(
+        Bitmap sourceBitmap,
+        string targetLangTag = "Auto",
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var details = new OcrResultDetails();
         var diag = new StringBuilder();
 
@@ -82,10 +87,12 @@ public class OcrService
                 targetH = (int)Math.Round(targetH * capScale);
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             scaledBitmap = CreateEnhancedBitmap(sourceBitmap, targetW, targetH, enhanceContrast: true, applySharpen: true);
             diag.AppendLine($"適応的画像拡大・アンシャープマスク・コントラスト最適化: {sourceBitmap.Width}x{sourceBitmap.Height} -> {targetW}x{targetH} (x{scale:F1})");
 
             using var softwareBitmap = await ConvertToSoftwareBitmapAsync(scaledBitmap);
+            cancellationToken.ThrowIfCancellationRequested();
 
             OcrEngine? engine = null;
 
@@ -143,12 +150,14 @@ public class OcrService
 
             foreach (var lang in availableRecognizerLanguages)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
                     var fallbackEngine = OcrEngine.TryCreateFromLanguage(lang);
                     if (fallbackEngine != null)
                     {
                         var result = await fallbackEngine.RecognizeAsync(softwareBitmap);
+                        cancellationToken.ThrowIfCancellationRequested();
                         if (result != null && result.Text.Length > maxScore)
                         {
                             maxScore = result.Text.Length;
@@ -156,6 +165,10 @@ public class OcrService
                             diag.AppendLine($"フォールバックエンジン ({lang.LanguageTag}) 認識成功: {bestText.Length} 文字");
                         }
                     }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {
@@ -172,10 +185,11 @@ public class OcrService
             }
 
             // フォールバック 2: 白黒反転画像での再試行 (ゲーム/ダークテーマ/黒背景白文字対策)
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 using var invertedBmp = CreateInvertedBitmap(scaledBitmap);
-                var recognized = await TryRecognizeBitmapAsync(invertedBmp, engine, availableRecognizerLanguages, diag, "反転画像エンジン");
+                var recognized = await TryRecognizeBitmapAsync(invertedBmp, engine, availableRecognizerLanguages, diag, "反転画像エンジン", cancellationToken);
                 if (!string.IsNullOrWhiteSpace(recognized))
                 {
                     details.Text = recognized;
@@ -183,17 +197,22 @@ public class OcrService
                     return details;
                 }
             }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 diag.AppendLine($"反転画像パイプライン例外: {ex.Message}");
             }
 
             // フォールバック 3: 大津の二値化 (Otsu Thresholding) での再試行 (低コントラスト・背景影除去)
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 // 反転二値化（白背景黒文字）
                 using var binarizedInvertedBmp = CreateBinarizedBitmap(scaledBitmap, invert: true);
-                var recognizedInv = await TryRecognizeBitmapAsync(binarizedInvertedBmp, engine, availableRecognizerLanguages, diag, "二値化(反転)エンジン");
+                var recognizedInv = await TryRecognizeBitmapAsync(binarizedInvertedBmp, engine, availableRecognizerLanguages, diag, "二値化(反転)エンジン", cancellationToken);
                 if (!string.IsNullOrWhiteSpace(recognizedInv))
                 {
                     details.Text = recognizedInv;
@@ -203,13 +222,17 @@ public class OcrService
 
                 // 通常二値化
                 using var binarizedNormalBmp = CreateBinarizedBitmap(scaledBitmap, invert: false);
-                var recognizedNorm = await TryRecognizeBitmapAsync(binarizedNormalBmp, engine, availableRecognizerLanguages, diag, "二値化(通常)エンジン");
+                var recognizedNorm = await TryRecognizeBitmapAsync(binarizedNormalBmp, engine, availableRecognizerLanguages, diag, "二値化(通常)エンジン", cancellationToken);
                 if (!string.IsNullOrWhiteSpace(recognizedNorm))
                 {
                     details.Text = recognizedNorm;
                     details.Diagnostics = diag.ToString();
                     return details;
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
@@ -219,10 +242,11 @@ public class OcrService
             // フォールバック 4: 最近傍補間(Nearest Neighbor)拡大での再試行 (マインクラフト等のドット絵フォント対策)
             if (scale > 1.2)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
                     using var nnBmp = CreateNearestNeighborBitmap(sourceBitmap, targetW, targetH);
-                    var recognizedNn = await TryRecognizeBitmapAsync(nnBmp, engine, availableRecognizerLanguages, diag, "最近傍通常エンジン");
+                    var recognizedNn = await TryRecognizeBitmapAsync(nnBmp, engine, availableRecognizerLanguages, diag, "最近傍通常エンジン", cancellationToken);
                     if (!string.IsNullOrWhiteSpace(recognizedNn))
                     {
                         details.Text = recognizedNn;
@@ -232,13 +256,17 @@ public class OcrService
 
                     // 最近傍反転
                     using var nnInvBmp = CreateInvertedBitmap(nnBmp);
-                    var recognizedNnInv = await TryRecognizeBitmapAsync(nnInvBmp, engine, availableRecognizerLanguages, diag, "最近傍反転エンジン");
+                    var recognizedNnInv = await TryRecognizeBitmapAsync(nnInvBmp, engine, availableRecognizerLanguages, diag, "最近傍反転エンジン", cancellationToken);
                     if (!string.IsNullOrWhiteSpace(recognizedNnInv))
                     {
                         details.Text = recognizedNnInv;
                         details.Diagnostics = diag.ToString();
                         return details;
                     }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {
@@ -249,15 +277,20 @@ public class OcrService
             // フォールバック 5: 元サイズ (1.0x) または別倍率での再試行
             if (scale > 1.2)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    var recognizedOrig = await TryRecognizeBitmapAsync(sourceBitmap, engine, availableRecognizerLanguages, diag, "等倍(1.0x)エンジン");
+                    var recognizedOrig = await TryRecognizeBitmapAsync(sourceBitmap, engine, availableRecognizerLanguages, diag, "等倍(1.0x)エンジン", cancellationToken);
                     if (!string.IsNullOrWhiteSpace(recognizedOrig))
                     {
                         details.Text = recognizedOrig;
                         details.Diagnostics = diag.ToString();
                         return details;
                     }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
                 }
                 catch { }
             }
@@ -289,9 +322,12 @@ public class OcrService
         OcrEngine? primaryEngine,
         IReadOnlyList<Language> availableLangs,
         StringBuilder diag,
-        string phaseDescription)
+        string phaseDescription,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         using var swBmp = await ConvertToSoftwareBitmapAsync(candidateBmp);
+        cancellationToken.ThrowIfCancellationRequested();
 
         // 1. プライマリ言語エンジンで試行
         if (primaryEngine != null)
@@ -299,11 +335,16 @@ public class OcrService
             try
             {
                 var res = await primaryEngine.RecognizeAsync(swBmp);
+                cancellationToken.ThrowIfCancellationRequested();
                 if (res != null && !string.IsNullOrWhiteSpace(res.Text))
                 {
                     diag.AppendLine($"{phaseDescription} ({primaryEngine.RecognizerLanguage.LanguageTag}) 認識成功: {res.Text.Length} 文字");
                     return FormatOcrResult(res);
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
@@ -316,6 +357,7 @@ public class OcrService
         int maxLen = -1;
         foreach (var lang in availableLangs)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (primaryEngine != null && lang.LanguageTag == primaryEngine.RecognizerLanguage.LanguageTag)
                 continue;
 
@@ -325,6 +367,7 @@ public class OcrService
                 if (fbEngine != null)
                 {
                     var res = await fbEngine.RecognizeAsync(swBmp);
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (res != null && res.Text.Length > maxLen)
                     {
                         maxLen = res.Text.Length;
@@ -332,6 +375,10 @@ public class OcrService
                         diag.AppendLine($"{phaseDescription} ({lang.LanguageTag}) 認識成功: {best.Length} 文字");
                     }
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception ex)
             {

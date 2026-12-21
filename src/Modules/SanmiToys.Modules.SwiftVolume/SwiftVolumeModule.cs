@@ -27,6 +27,10 @@ public class SwiftVolumeModule : IToyModule
     private VolumeHudWindow? _hudWindow;
     private MixerWindow? _mixerWindow;
     private HwndSource? _hwndSource;
+    private readonly object _micMuteNotifyLock = new();
+    private int _lastNotifiedMicMuteState = -1;
+    private long _lastNotifiedMicMuteTicks = 0;
+    private const long DuplicateMicMuteSuppressMs = 1500;
 
     public static SwiftVolumeModule? Instance { get; private set; }
     public MicMonitoringEngine? MonitorEngine { get; private set; }
@@ -45,7 +49,6 @@ public class SwiftVolumeModule : IToyModule
             {
                 _settings.IsEnabled = value;
                 _settingsService.SetModuleSettings(Id, _settings);
-                _settingsService.SetModuleEnabled(Id, value);
                 try
                 {
                     if (value) Start(); else Stop();
@@ -82,13 +85,15 @@ public class SwiftVolumeModule : IToyModule
         }
     }
 
+    private VolumeHudWindow EnsureHudWindow()
+    {
+        _hudWindow ??= new VolumeHudWindow();
+        return _hudWindow;
+    }
+
     public Task InitializeAsync()
     {
-        RunOnUi(() =>
-        {
-            _hudWindow = new VolumeHudWindow();
-        });
-
+        // VolumeHudWindow は初回音量/ミュート表示時に遅延生成し、起動時・未使用時の WPF ウィンドウ常駐メモリを削減
         _trayManager = new SwiftVolumeTrayManager(
             () => _settings,
             () => _navigateSettingsAction?.Invoke(Id),
@@ -114,7 +119,7 @@ public class SwiftVolumeModule : IToyModule
         {
             RunOnUi(() =>
             {
-                _hudWindow?.ShowVolume(newVolume, isMuted, _settings.HudDurationSeconds, _settings.HudPosition, _settings.HudSize);
+                EnsureHudWindow().ShowVolume(newVolume, isMuted, _settings.HudDurationSeconds, _settings.HudPosition, _settings.HudSize);
             });
         }
     }
@@ -130,7 +135,7 @@ public class SwiftVolumeModule : IToyModule
         {
             RunOnUi(() =>
             {
-                _hudWindow?.ShowDeviceSwitching(deviceName, isInput, _settings.HudPosition, _settings.HudSize);
+                EnsureHudWindow().ShowDeviceSwitching(deviceName, isInput, _settings.HudPosition, _settings.HudSize);
             });
         }
     }
@@ -146,18 +151,53 @@ public class SwiftVolumeModule : IToyModule
         {
             RunOnUi(() =>
             {
-                _hudWindow?.ShowDeviceSwitch(deviceName, isInput, _settings.HudDurationSeconds, _settings.HudPosition, _settings.HudSize);
+                EnsureHudWindow().ShowDeviceSwitch(deviceName, isInput, _settings.HudDurationSeconds, _settings.HudPosition, _settings.HudSize);
             });
         }
     }
 
+    /// <summary>
+    /// UI 操作やホットキー等の明示的なマイクミュート変更をトレイ・SE・HUD へ単一経路で通知します。
+    /// </summary>
+    /// <param name="isMuted">新しいマイクミュート状態</param>
     public void NotifyMicMuteChanged(bool isMuted)
     {
+        _trayManager?.SyncExplicitMicMuteState(isMuted);
         OnMicMuteChanged(isMuted);
+    }
+
+    internal static bool ShouldSuppressDuplicateMicMuteNotification(
+        bool isMuted,
+        long nowMs,
+        ref int lastState,
+        ref long lastTicks,
+        long suppressWindowMs = DuplicateMicMuteSuppressMs)
+    {
+        int nextState = isMuted ? 1 : 0;
+        if (lastState == nextState && (nowMs - lastTicks) < suppressWindowMs)
+        {
+            return true;
+        }
+
+        lastState = nextState;
+        lastTicks = nowMs;
+        return false;
     }
 
     private void OnMicMuteChanged(bool isMuted)
     {
+        lock (_micMuteNotifyLock)
+        {
+            if (ShouldSuppressDuplicateMicMuteNotification(
+                isMuted,
+                Environment.TickCount64,
+                ref _lastNotifiedMicMuteState,
+                ref _lastNotifiedMicMuteTicks))
+            {
+                return;
+            }
+        }
+
         if (_settings.PlayMicMuteSound)
         {
             MicSoundPlayer.PlayMuteStateSound(isMuted);
@@ -167,7 +207,7 @@ public class SwiftVolumeModule : IToyModule
         {
             RunOnUi(() =>
             {
-                _hudWindow?.ShowMicMute(isMuted, _settings.HudDurationSeconds, _settings.HudPosition, _settings.HudSize);
+                EnsureHudWindow().ShowMicMute(isMuted, _settings.HudDurationSeconds, _settings.HudPosition, _settings.HudSize);
             });
         }
     }
@@ -249,15 +289,28 @@ public class SwiftVolumeModule : IToyModule
                     handled = true;
                     break;
                 case HOTKEY_ID_MUTE:
-                    var (vol, muted) = AudioDeviceHelper.ToggleMute();
-                    _trayManager?.UpdateIconsExplicit(vol, muted);
-                    OnVolumeChanged(vol, muted);
+                    _ = Task.Run(() =>
+                    {
+                        try
+                        {
+                            var (vol, muted) = AudioDeviceHelper.ToggleMute();
+                            _trayManager?.UpdateIconsExplicit(vol, muted);
+                            OnVolumeChanged(vol, muted);
+                        }
+                        catch { }
+                    });
                     handled = true;
                     break;
                 case HOTKEY_ID_MIC_MUTE:
-                    bool micMuted = AudioDeviceHelper.ToggleAllInputMute();
-                    _trayManager?.UpdateMicIcon(explicitMuted: micMuted, force: true);
-                    OnMicMuteChanged(micMuted);
+                    _ = Task.Run(() =>
+                    {
+                        try
+                        {
+                            bool micMuted = AudioDeviceHelper.ToggleAllInputMute();
+                            NotifyMicMuteChanged(micMuted);
+                        }
+                        catch { }
+                    });
                     handled = true;
                     break;
             }

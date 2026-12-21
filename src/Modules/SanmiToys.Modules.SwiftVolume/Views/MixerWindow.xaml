@@ -97,11 +97,14 @@
         </Style>
     </Window.Resources>
 
-    <!-- Translucent Fluent Acrylic Outer Border -->
-    <Border x:Name="RootBorder" CornerRadius="12" Background="#D8141414" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" Padding="10">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="28" ShadowDepth="6" Opacity="0.5" Color="Black"/>
-        </Border.Effect>
+    <!-- Translucent Fluent Acrylic Outer Shell (影を背景専用レイヤーに分離し30fpsメーター描画時の全画面シャドウ再計算を排除) -->
+    <Grid x:Name="RootShell">
+        <Border CornerRadius="12" Background="#D8141414" IsHitTestVisible="False">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.48" Color="Black" RenderingBias="Performance"/>
+            </Border.Effect>
+        </Border>
+        <Border x:Name="RootBorder" CornerRadius="12" Background="Transparent" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" Padding="10">
 
         <Grid>
             <Grid.ColumnDefinitions>
@@ -118,7 +121,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- Header: Output Device & Master Volume -->
-                <Border Grid.Row="0" Background="#14FFFFFF" CornerRadius="8" Padding="10,8" Margin="0,0,0,6" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1">
+                <Border x:Name="HeaderBorder" Grid.Row="0" Background="#14FFFFFF" CornerRadius="8" Padding="10,8" Margin="0,0,0,6" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -155,14 +158,11 @@
 
                         <!-- Master Volume Slider & Peak Meter Indicator -->
                         <Grid Grid.Row="1" Height="26">
-                            <!-- Peak Meter Bar behind Slider (Accent Indicator) -->
-                            <Border Background="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.45" CornerRadius="3" Height="14" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="21,0">
-                                <Border.Width>
-                                    <MultiBinding Converter="{StaticResource WidthConverter}" ConverterParameter="42">
-                                        <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=Grid}"/>
-                                        <Binding Path="OutputPeakLevel" RelativeSource="{RelativeSource AncestorType=Window}"/>
-                                    </MultiBinding>
-                                </Border.Width>
+                            <!-- Peak Meter Bar behind Slider (GPU ScaleTransform によるレイアウト再計算ゼロ描画) -->
+                            <Border Background="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.45" CornerRadius="3" Height="14" VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="21,0" RenderTransformOrigin="0,0.5" IsHitTestVisible="False">
+                                <Border.RenderTransform>
+                                    <ScaleTransform ScaleX="{Binding OutputPeakLevel, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                </Border.RenderTransform>
                             </Border>
 
                             <Slider x:Name="MasterVolumeSlider" 
@@ -179,7 +179,7 @@
                 </ScrollViewer>
 
                 <!-- Footer: Input Device Control -->
-                <Border Grid.Row="2" Background="#14FFFFFF" CornerRadius="8" Padding="10,8" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1">
+                <Border x:Name="FooterBorder" Grid.Row="2" Background="#14FFFFFF" CornerRadius="8" Padding="10,8" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -224,13 +224,10 @@
 
                         <!-- Mic Volume Slider & Peak Meter Indicator -->
                         <Grid Grid.Row="1" Height="26">
-                            <Border Background="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.45" CornerRadius="3" Height="14" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="21,0">
-                                <Border.Width>
-                                    <MultiBinding Converter="{StaticResource WidthConverter}" ConverterParameter="42">
-                                        <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=Grid}"/>
-                                        <Binding Path="InputPeakLevel" RelativeSource="{RelativeSource AncestorType=Window}"/>
-                                    </MultiBinding>
-                                </Border.Width>
+                            <Border Background="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.45" CornerRadius="3" Height="14" VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="21,0" RenderTransformOrigin="0,0.5" IsHitTestVisible="False">
+                                <Border.RenderTransform>
+                                    <ScaleTransform ScaleX="{Binding InputPeakLevel, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                </Border.RenderTransform>
                             </Border>
 
                             <Slider x:Name="InputVolumeSlider" 
@@ -250,4 +247,5 @@
             </Grid>
         </Grid>
     </Border>
+    </Grid>
 </Window>

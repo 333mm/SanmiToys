@@ -15,6 +15,18 @@ namespace SanmiToys.Modules.OmniGlance.Services.BatteryProviders;
 /// </summary>
 public class PhoneLinkBatteryProvider : IBatteryProvider
 {
+    private const long MissingDirBackoffMs = 5 * 60 * 1000;
+    private string? _cachedPackageDir;
+    private long _dirCheckBackoffUntilTicks;
+    private DateTime _lastMetaWriteUtc = DateTime.MinValue;
+    private DateTime _lastCompanionWriteUtc = DateTime.MinValue;
+    private string _cachedDeviceName = "スマートフォン";
+    private string _cachedDeviceId = "phonelink_phone";
+    private bool _cachedIsLinked = true;
+    private int _cachedBatteryLevel = -1;
+    private bool _cachedIsCharging;
+    private bool _cachedIsConnected = true;
+
     public string ProviderName => "PhoneLink";
 
     public Task<List<DeviceBatteryInfo>> GetDevicesAsync(OmniGlanceSettings settings)
@@ -23,10 +35,24 @@ public class PhoneLinkBatteryProvider : IBatteryProvider
 
         try
         {
-            var packageDir = FindYourPhonePackageDirectory();
+            string? packageDir = _cachedPackageDir;
             if (string.IsNullOrEmpty(packageDir) || !Directory.Exists(packageDir))
             {
-                return Task.FromResult(result);
+                long nowTicks = Environment.TickCount64;
+                if (nowTicks < _dirCheckBackoffUntilTicks)
+                {
+                    return Task.FromResult(result);
+                }
+
+                packageDir = FindYourPhonePackageDirectory();
+                if (string.IsNullOrEmpty(packageDir) || !Directory.Exists(packageDir))
+                {
+                    _cachedPackageDir = null;
+                    _dirCheckBackoffUntilTicks = nowTicks + MissingDirBackoffMs;
+                    return Task.FromResult(result);
+                }
+
+                _cachedPackageDir = packageDir;
             }
 
             string companionPath = Path.Combine(packageDir, "LocalState", "StartMenu", "StartMenuCompanion.json");
@@ -37,139 +63,141 @@ public class PhoneLinkBatteryProvider : IBatteryProvider
                 return Task.FromResult(result);
             }
 
-            // 1. メタデータからデバイス名・ID・連携状態を取得
-            string deviceName = "スマートフォン";
-            string deviceId = "phonelink_phone";
-            bool isLinked = true; // companion が存在していれば基本的に連携設定済み
-
+            // 1. メタデータ更新日時が変わったときだけ JSON を再読み込み・再パース
             if (File.Exists(metaPath))
             {
-                try
+                DateTime metaWriteUtc = File.GetLastWriteTimeUtc(metaPath);
+                if (metaWriteUtc != _lastMetaWriteUtc)
                 {
-                    string metaJsonStr = ReadFileShared(metaPath);
-                    using var metaDoc = JsonDocument.Parse(metaJsonStr);
-                    if (metaDoc.RootElement.TryGetProperty("DeviceMetadatas", out var devMetas))
-                    {
-                        foreach (var userProp in devMetas.EnumerateObject())
-                        {
-                            if (userProp.Value.ValueKind == JsonValueKind.Array)
-                            {
-                                foreach (var devElem in userProp.Value.EnumerateArray())
-                                {
-                                    bool linked = devElem.TryGetProperty("IsLinked", out var lp) && lp.GetBoolean();
-                                    if (devElem.TryGetProperty("Metadata", out var metaElem))
-                                    {
-                                        if (metaElem.TryGetProperty("Id", out var idElem))
-                                        {
-                                            deviceId = "phonelink_" + idElem.GetString();
-                                        }
+                    string deviceName = "スマートフォン";
+                    string deviceId = "phonelink_phone";
+                    bool isLinked = true;
 
-                                        if (metaElem.TryGetProperty("Metadata", out var innerMeta))
+                    try
+                    {
+                        string metaJsonStr = ReadFileShared(metaPath);
+                        using var metaDoc = JsonDocument.Parse(metaJsonStr);
+                        if (metaDoc.RootElement.TryGetProperty("DeviceMetadatas", out var devMetas))
+                        {
+                            foreach (var userProp in devMetas.EnumerateObject())
+                            {
+                                if (userProp.Value.ValueKind == JsonValueKind.Array)
+                                {
+                                    foreach (var devElem in userProp.Value.EnumerateArray())
+                                    {
+                                        bool linked = devElem.TryGetProperty("IsLinked", out var lp) && lp.GetBoolean();
+                                        if (devElem.TryGetProperty("Metadata", out var metaElem))
                                         {
-                                            if (innerMeta.TryGetProperty("DisplayName", out var nameElem))
+                                            if (metaElem.TryGetProperty("Id", out var idElem))
                                             {
-                                                string? dn = nameElem.GetString();
-                                                if (!string.IsNullOrWhiteSpace(dn))
+                                                deviceId = "phonelink_" + idElem.GetString();
+                                            }
+
+                                            if (metaElem.TryGetProperty("Metadata", out var innerMeta))
+                                            {
+                                                if (innerMeta.TryGetProperty("DisplayName", out var nameElem))
                                                 {
-                                                    deviceName = dn;
+                                                    string? dn = nameElem.GetString();
+                                                    if (!string.IsNullOrWhiteSpace(dn))
+                                                    {
+                                                        deviceName = dn;
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
 
-                                    if (linked)
-                                    {
-                                        isLinked = true;
-                                        break;
+                                        if (linked)
+                                        {
+                                            isLinked = true;
+                                            break;
+                                        }
                                     }
                                 }
+                                if (isLinked && deviceName != "スマートフォン") break;
                             }
-                            if (isLinked && deviceName != "スマートフォン") break;
                         }
+
+                        _cachedDeviceName = deviceName;
+                        _cachedDeviceId = deviceId;
+                        _cachedIsLinked = isLinked;
+                        _lastMetaWriteUtc = metaWriteUtc;
                     }
+                    catch { }
                 }
-                catch { }
             }
 
-            if (!isLinked)
+            if (!_cachedIsLinked)
             {
                 return Task.FromResult(result);
             }
 
-            // 2. StartMenuCompanion.json をパースしてバッテリー残量・充電状態・接続状態を取得
-            string compJsonStr = ReadFileShared(companionPath);
-            if (string.IsNullOrWhiteSpace(compJsonStr))
+            // 2. StartMenuCompanion.json も mtime 未変化ならディスク読込・JSON パースを完全スキップ
+            DateTime compWriteUtc = File.GetLastWriteTimeUtc(companionPath);
+            if (compWriteUtc != _lastCompanionWriteUtc)
             {
-                return Task.FromResult(result);
-            }
-
-            int batteryLevel = -1;
-            bool isCharging = false;
-            bool isConnected = true;
-
-            // JSON 内を再帰的に走査してバッテリーテキストを探す
-            using (var compDoc = JsonDocument.Parse(compJsonStr))
-            {
-                // speak プロパティからの名前補強
-                if (deviceName == "スマートフォン" && compDoc.RootElement.TryGetProperty("speak", out var speakElem))
+                string compJsonStr = ReadFileShared(companionPath);
+                if (string.IsNullOrWhiteSpace(compJsonStr))
                 {
-                    string? speak = speakElem.GetString();
-                    if (!string.IsNullOrWhiteSpace(speak))
+                    return Task.FromResult(result);
+                }
+
+                int batteryLevel = -1;
+                bool isCharging = false;
+                bool isConnected = true;
+
+                using (var compDoc = JsonDocument.Parse(compJsonStr))
+                {
+                    if (_cachedDeviceName == "スマートフォン" && compDoc.RootElement.TryGetProperty("speak", out var speakElem))
                     {
-                        var parts = speak.Split(new[] { " - ", " – ", " — " }, StringSplitOptions.RemoveEmptyEntries);
-                        if (parts.Length > 0 && !string.IsNullOrWhiteSpace(parts[0]))
+                        string? speak = speakElem.GetString();
+                        if (!string.IsNullOrWhiteSpace(speak))
                         {
-                            deviceName = parts[0].Trim();
+                            var parts = speak.Split(new[] { " - ", " – ", " — " }, StringSplitOptions.RemoveEmptyEntries);
+                            if (parts.Length > 0 && !string.IsNullOrWhiteSpace(parts[0]))
+                            {
+                                _cachedDeviceName = parts[0].Trim();
+                            }
                         }
                     }
+
+                    ExtractBatteryInfoFromElement(compDoc.RootElement, ref batteryLevel, ref isCharging, ref isConnected);
                 }
 
-                ExtractBatteryInfoFromElement(compDoc.RootElement, ref batteryLevel, ref isCharging, ref isConnected);
+                _cachedBatteryLevel = batteryLevel;
+                _cachedIsCharging = isCharging;
+                _cachedIsConnected = isConnected;
+                _lastCompanionWriteUtc = compWriteUtc;
             }
 
-            // 見つからなかった場合の正規表現フォールバック
-            if (batteryLevel < 0)
+            if (_cachedBatteryLevel >= 0)
             {
-                var match = Regex.Match(compJsonStr, @"(?i)(?:バッテリー|バッテリ|battery)[^0-9%]{0,20}(\d{1,3})%");
-                if (!match.Success)
-                {
-                    match = Regex.Match(compJsonStr, @"(\d{1,3})%");
-                }
-
-                if (match.Success && int.TryParse(match.Groups[1].Value, out int pct))
-                {
-                    batteryLevel = Math.Clamp(pct, 0, 100);
-                }
-            }
-
-            if (batteryLevel >= 0)
-            {
-                // 充電文字列チェック
-                if (!isCharging)
-                {
-                    string lower = compJsonStr.ToLowerInvariant();
-                    if (lower.Contains("充電中") || lower.Contains("充電完了") || lower.Contains("charging") || lower.Contains("charged"))
-                    {
-                        isCharging = true;
-                    }
-                }
-
                 result.Add(new DeviceBatteryInfo
                 {
-                    Id = deviceId,
-                    Name = deviceName,
+                    Id = _cachedDeviceId,
+                    Name = _cachedDeviceName,
                     Category = DeviceCategory.Phone,
-                    BatteryLevel = batteryLevel,
-                    IsCharging = isCharging,
-                    IsConnected = isConnected,
-                    IsLowBattery = !isCharging && batteryLevel <= settings.LowBatteryThreshold && batteryLevel > settings.CriticalBatteryThreshold,
-                    IsCriticalBattery = !isCharging && batteryLevel <= settings.CriticalBatteryThreshold
+                    BatteryLevel = _cachedBatteryLevel,
+                    IsCharging = _cachedIsCharging,
+                    IsConnected = _cachedIsConnected,
+                    IsLowBattery = !_cachedIsCharging && _cachedBatteryLevel <= settings.LowBatteryThreshold && _cachedBatteryLevel > settings.CriticalBatteryThreshold,
+                    IsCriticalBattery = !_cachedIsCharging && _cachedBatteryLevel <= settings.CriticalBatteryThreshold
                 });
             }
         }
         catch { }
 
         return Task.FromResult(result);
+    }
+
+    internal static (int BatteryLevel, bool IsCharging, bool IsConnected) ParseCompanionJson(string compJsonStr)
+    {
+        int batteryLevel = -1;
+        bool isCharging = false;
+        bool isConnected = true;
+
+        using var compDoc = JsonDocument.Parse(compJsonStr);
+        ExtractBatteryInfoFromElement(compDoc.RootElement, ref batteryLevel, ref isCharging, ref isConnected);
+        return (batteryLevel, isCharging, isConnected);
     }
 
     private static void ExtractBatteryInfoFromElement(JsonElement element, ref int batteryLevel, ref bool isCharging, ref bool isConnected)
@@ -179,29 +207,47 @@ public class PhoneLinkBatteryProvider : IBatteryProvider
             case JsonValueKind.Object:
                 foreach (var prop in element.EnumerateObject())
                 {
+                    // 通知プレビュー等（無関係な通知本文に % が含まれる）を除外
+                    if (prop.Name.Equals("preview", StringComparison.OrdinalIgnoreCase) ||
+                        prop.Name.Equals("selectAction", StringComparison.OrdinalIgnoreCase) ||
+                        prop.Name.Equals("companionActions", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
                     string pName = prop.Name.ToLowerInvariant();
                     if (prop.Value.ValueKind == JsonValueKind.String)
                     {
                         string strVal = prop.Value.GetString() ?? "";
+                        string lower = strVal.ToLowerInvariant();
 
-                        // バッテリー残量の抽出
+                        // 1. バッテリー関連キーワードを明示的に含むテキストからのみ残量・充電状態を抽出
                         if (pName is "text" or "tooltip" or "alttext")
                         {
-                            var m = Regex.Match(strVal, @"(?i)(?:残量|battery)?[^0-9%]{0,10}(\d{1,3})%");
-                            if (m.Success && int.TryParse(m.Groups[1].Value, out int b))
+                            bool hasBatteryKeyword = lower.Contains("バッテリー") || lower.Contains("バッテリ") || lower.Contains("battery");
+                            if (hasBatteryKeyword)
                             {
-                                batteryLevel = Math.Clamp(b, 0, 100);
+                                var m = Regex.Match(strVal, @"(\d{1,3})\s*%");
+                                if (m.Success && int.TryParse(m.Groups[1].Value, out int b))
+                                {
+                                    if (batteryLevel < 0)
+                                    {
+                                        batteryLevel = Math.Clamp(b, 0, 100);
+                                    }
+                                }
+
+                                if (lower.Contains("充電") || lower.Contains("charging") || lower.Contains("charged"))
+                                {
+                                    isCharging = true;
+                                }
                             }
 
-                            string lower = strVal.ToLowerInvariant();
-                            if (lower.Contains("充電") || lower.Contains("charging"))
+                            if (pName is "tooltip" or "alttext")
                             {
-                                isCharging = true;
-                            }
-
-                            if (lower.Contains("切断") || lower.Contains("disconnected") || lower.Contains("オフライン"))
-                            {
-                                isConnected = false;
+                                if (lower.Contains("切断") || lower.Contains("disconnected") || lower.Contains("オフライン"))
+                                {
+                                    isConnected = false;
+                                }
                             }
                         }
                     }

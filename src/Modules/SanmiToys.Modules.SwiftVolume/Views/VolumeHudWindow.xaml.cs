@@ -15,6 +15,11 @@ public partial class VolumeHudWindow : Window
     private readonly ScaleTransform _scaleTransform = new(1.0, 1.0);
     private int _animationGeneration = 0;
     private bool _isFadingOut = false;
+    private int _lastHudMode = -1;
+    private int _lastHudPosition = -1;
+    private int _lastHudSize = -1;
+    private bool _speakerIconBrushApplied = false;
+    private bool _speakerMuteBrushApplied = false;
     private static readonly SolidColorBrush ModernGreenBrush = CreateFrozenBrush("#10B981");
     private static readonly SolidColorBrush ModernRedBrush = CreateFrozenBrush("#EF4444");
 
@@ -60,8 +65,9 @@ public partial class VolumeHudWindow : Window
         _scaleTransform.ScaleY = scale;
     }
 
-    private void ResetAnimationAndShow()
+    private bool ResetAnimationAndShow()
     {
+        bool wasHiddenOrFading = this.Visibility != Visibility.Visible || _isFadingOut || this.Opacity < 0.95;
         _hideTimer.Stop();
         _isFadingOut = false;
         _animationGeneration++;
@@ -69,11 +75,28 @@ public partial class VolumeHudWindow : Window
         this.BeginAnimation(UIElement.OpacityProperty, null);
         this.Opacity = 1.0;
         this.Visibility = Visibility.Visible;
+        if (wasHiddenOrFading)
+        {
+            SanmiToys.Core.Helpers.UiAnimationHelper.AnimateEntrance(MainCard, offsetY: 10, fromScale: 0.92, durationMs: 200);
+        }
+        return wasHiddenOrFading;
+    }
+
+    private void RepositionIfNeeded(int mode, int position, int hudSize, bool forceReposition)
+    {
+        if (forceReposition || _lastHudMode != mode || _lastHudPosition != position || _lastHudSize != hudSize)
+        {
+            _lastHudMode = mode;
+            _lastHudPosition = position;
+            _lastHudSize = hudSize;
+            UpdateLayout();
+            PositionWindow(position);
+        }
     }
 
     public void ShowVolume(float volumePercent, bool isMuted, double durationSeconds = 1.2, int position = 0, int hudSize = 1)
     {
-        ResetAnimationAndShow();
+        bool wasHidden = ResetAnimationAndShow();
 
         ApplyScale(hudSize);
 
@@ -81,6 +104,7 @@ public partial class VolumeHudWindow : Window
         MicMuteModeGrid.Visibility = Visibility.Collapsed;
         if (DeviceSwitchingSpinner != null) DeviceSwitchingSpinner.Visibility = Visibility.Collapsed;
 
+        int mode = isMuted ? 1 : 0;
         if (isMuted)
         {
             // スピーカーミュート時はマイクミュートと同様のシンプルスタイル（赤色アイコン + テキスト）
@@ -89,9 +113,14 @@ public partial class VolumeHudWindow : Window
 
             var loc = SanmiToys.Core.Services.LocalizationService.Instance;
             SpeakerMuteIcon.Symbol = SymbolRegular.SpeakerOff24;
-            SpeakerMuteIcon.SetResourceReference(TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
+            if (!_speakerMuteBrushApplied)
+            {
+                SpeakerMuteIcon.SetResourceReference(TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
+                _speakerMuteBrushApplied = true;
+            }
             SpeakerMuteStatusText.Text = loc["SwiftVolume_Hud_SpeakerMuted"];
             SpeakerMuteSubText.Text = loc["SwiftVolume_Tray_Speaker"];
+            SanmiToys.Core.Helpers.UiAnimationHelper.AnimateMuteShake(SpeakerMuteIcon, amplitude: 3.2, durationMs: 220);
         }
         else
         {
@@ -99,10 +128,22 @@ public partial class VolumeHudWindow : Window
             VolumeModeGrid.Visibility = Visibility.Visible;
             SpeakerMuteModeGrid.Visibility = Visibility.Collapsed;
 
-            VolumeProgress.Value = volumePercent;
+            if (wasHidden)
+            {
+                VolumeProgress.BeginAnimation(System.Windows.Controls.Primitives.RangeBase.ValueProperty, null);
+                VolumeProgress.Value = volumePercent;
+            }
+            else
+            {
+                SanmiToys.Core.Helpers.UiAnimationHelper.AnimateRangeValue(VolumeProgress, volumePercent, durationMs: 100);
+            }
             VolumeLabel.Text = $"{(int)volumePercent}";
 
-            SpeakerIcon.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextFillColorPrimaryBrush");
+            if (!_speakerIconBrushApplied)
+            {
+                SpeakerIcon.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextFillColorPrimaryBrush");
+                _speakerIconBrushApplied = true;
+            }
 
             if (volumePercent <= 0)
             {
@@ -122,8 +163,7 @@ public partial class VolumeHudWindow : Window
             }
         }
 
-        UpdateLayout();
-        PositionWindow(position);
+        RepositionIfNeeded(mode, position, hudSize, forceReposition: wasHidden);
 
         _hideTimer.Interval = TimeSpan.FromSeconds(Math.Max(0.5, durationSeconds));
         _hideTimer.Start();
@@ -131,7 +171,7 @@ public partial class VolumeHudWindow : Window
 
     public void ShowDeviceSwitch(string deviceName, bool isInput = false, double durationSeconds = 1.5, int position = 0, int hudSize = 1)
     {
-        ResetAnimationAndShow();
+        bool wasHidden = ResetAnimationAndShow();
 
         ApplyScale(hudSize);
 
@@ -146,9 +186,9 @@ public partial class VolumeHudWindow : Window
             ? SanmiToys.Core.Services.LocalizationService.Instance["SwiftVolume_Hud_MicSwitch"] 
             : SanmiToys.Core.Services.LocalizationService.Instance["SwiftVolume_Hud_SpeakerSwitch"];
         DeviceNameText.Text = !string.IsNullOrWhiteSpace(deviceName) ? deviceName : (isInput ? "Mic" : "Speaker");
+        SanmiToys.Core.Helpers.UiAnimationHelper.AnimatePop(DeviceIcon, fromScale: 0.78, durationMs: 200);
 
-        UpdateLayout();
-        PositionWindow(position);
+        RepositionIfNeeded(mode: 2, position, hudSize, forceReposition: true);
 
         _hideTimer.Interval = TimeSpan.FromSeconds(Math.Max(0.5, durationSeconds));
         _hideTimer.Start();
@@ -176,8 +216,7 @@ public partial class VolumeHudWindow : Window
             DeviceSwitchingSpinner.Visibility = Visibility.Visible;
         }
 
-        UpdateLayout();
-        PositionWindow(position);
+        RepositionIfNeeded(mode: 3, position, hudSize, forceReposition: true);
 
         // 完了を待つ間はタイマーで非表示にしない
         _hideTimer.Stop();
@@ -185,7 +224,7 @@ public partial class VolumeHudWindow : Window
 
     public void ShowMicMute(bool isMuted, double durationSeconds = 1.2, int position = 0, int hudSize = 1)
     {
-        ResetAnimationAndShow();
+        bool wasHidden = ResetAnimationAndShow();
 
         ApplyScale(hudSize);
 
@@ -202,16 +241,17 @@ public partial class VolumeHudWindow : Window
             MicMuteIcon.Symbol = SymbolRegular.MicOff24;
             MicMuteIcon.Foreground = ModernRedBrush;
             MicMuteStatusText.Text = loc["SwiftVolume_Hud_MicMuted"];
+            SanmiToys.Core.Helpers.UiAnimationHelper.AnimateMuteShake(MicMuteIcon, amplitude: 3.2, durationMs: 220);
         }
         else
         {
             MicMuteIcon.Symbol = SymbolRegular.Mic24;
             MicMuteIcon.Foreground = ModernGreenBrush;
             MicMuteStatusText.Text = loc["SwiftVolume_Hud_MicUnmuted"];
+            SanmiToys.Core.Helpers.UiAnimationHelper.AnimatePop(MicMuteIcon, fromScale: 0.76, durationMs: 210);
         }
 
-        UpdateLayout();
-        PositionWindow(position);
+        RepositionIfNeeded(mode: 4, position, hudSize, forceReposition: wasHidden);
 
         _hideTimer.Interval = TimeSpan.FromSeconds(Math.Max(0.5, durationSeconds));
         _hideTimer.Start();
@@ -318,14 +358,7 @@ public partial class VolumeHudWindow : Window
         _isFadingOut = true;
         int currentGen = ++_animationGeneration;
 
-        var anim = new DoubleAnimation
-        {
-            From = this.Opacity,
-            To = 0.0,
-            Duration = new Duration(TimeSpan.FromMilliseconds(200)),
-            FillBehavior = FillBehavior.Stop
-        };
-        anim.Completed += (s, e) =>
+        SanmiToys.Core.Helpers.UiAnimationHelper.AnimateFadeOut(MainCard, durationMs: 180, toScale: 0.96, onCompleted: () =>
         {
             if (_animationGeneration == currentGen && _isFadingOut)
             {
@@ -333,7 +366,6 @@ public partial class VolumeHudWindow : Window
                 this.Opacity = 0.0;
                 this.Visibility = Visibility.Hidden;
             }
-        };
-        this.BeginAnimation(UIElement.OpacityProperty, anim);
+        });
     }
 }

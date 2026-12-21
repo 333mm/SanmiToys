@@ -53,7 +53,7 @@ public partial class SwiftVolumeSettingsView : System.Windows.Controls.UserContr
         MicNoiseGateThresholdText.Text = $"{_settings.MicNoiseGateThresholdDb} dB";
         PopulateOutputDevices();
 
-        DeviceHudOptionsPanel.Visibility = _settings.ShowDeviceSwitchHud ? Visibility.Visible : Visibility.Collapsed;
+        DeviceHudOptionsPanel.Visibility = (_settings.ShowHud || _settings.ShowDeviceSwitchHud) ? Visibility.Visible : Visibility.Collapsed;
 
         UpdateAllHotkeyDisplays();
     }
@@ -260,7 +260,7 @@ public partial class SwiftVolumeSettingsView : System.Windows.Controls.UserContr
 
         MicGlowOptionsPanel.Visibility = _settings.ShowMicTrayIcon ? Visibility.Visible : Visibility.Collapsed;
         TaskbarWheelOptionsPanel.Visibility = _settings.EnableTaskbarVolumeWheel ? Visibility.Visible : Visibility.Collapsed;
-        DeviceHudOptionsPanel.Visibility = _settings.ShowDeviceSwitchHud ? Visibility.Visible : Visibility.Collapsed;
+        DeviceHudOptionsPanel.Visibility = (_settings.ShowHud || _settings.ShowDeviceSwitchHud) ? Visibility.Visible : Visibility.Collapsed;
         SaveSettings();
     }
 

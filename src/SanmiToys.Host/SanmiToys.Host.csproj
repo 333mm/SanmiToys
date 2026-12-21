@@ -14,6 +14,9 @@
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <StartupObject>SanmiToys.Host.Program</StartupObject>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
   </PropertyGroup>
 
@@ -36,6 +39,10 @@
     <ProjectReference Include="..\Modules\SanmiToys.Modules.SnapTrans\SanmiToys.Modules.SnapTrans.csproj" />
     <ProjectReference Include="..\Modules\SanmiToys.Modules.SwiftVolume\SanmiToys.Modules.SwiftVolume.csproj" />
     <ProjectReference Include="..\Modules\SanmiToys.Modules.OmniGlance\SanmiToys.Modules.OmniGlance.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SanmiToys.Tests" />
   </ItemGroup>
 
 </Project>

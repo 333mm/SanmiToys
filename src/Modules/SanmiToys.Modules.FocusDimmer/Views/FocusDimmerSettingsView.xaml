@@ -7,16 +7,16 @@
              xmlns:loc="clr-namespace:SanmiToys.Core.Markup;assembly=SanmiToys.Core"
              mc:Ignorable="d" 
              d:DesignHeight="1100" d:DesignWidth="800">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,24">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,28">
         <StackPanel MaxWidth="860" HorizontalAlignment="Stretch">
-            
+
             <!-- Header Card -->
             <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{DynamicResource ControlElevationBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="12"
                     Padding="20,16"
-                    Margin="0,0,0,20">
+                    Margin="0,0,0,22">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -32,182 +32,262 @@
                         <ui:SymbolIcon Symbol="Lightbulb24" FontSize="22" Foreground="#F59E0B" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
 
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
                         <TextBlock Text="{loc:Loc FocusDimmer_Name}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc FocusDimmer_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0"/>
+                        <TextBlock Text="{loc:Loc FocusDimmer_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
 
                     <ui:ToggleSwitch Grid.Column="2" x:Name="EnableSwitch" Checked="OnEnableChanged" Unchecked="OnEnableChanged" VerticalAlignment="Center"/>
                 </Grid>
             </Border>
 
-            <!-- モニター連動 & 選択設定 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,12,0,8">
-                <ui:SymbolIcon Symbol="Desktop24" FontSize="16" Foreground="#F59E0B" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc FocusDimmer_MultiMonitorSection}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <!-- Section 1: 減光・カラー設定 -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
+                <ui:SymbolIcon Symbol="BrightnessHigh24" FontSize="15" Foreground="#F59E0B" Margin="0,0,8,0"/>
+                <TextBlock Text="{loc:Loc FocusDimmer_VisualSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
             </StackPanel>
 
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc FocusDimmer_LinkMonitors}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc FocusDimmer_LinkMonitors_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="AreMonitorsLinkedSwitch" Checked="OnMonitorsLinkedChanged" Unchecked="OnMonitorsLinkedChanged"/>
-            </ui:CardControl>
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="0,0,0,22">
+                <StackPanel>
+                    <!-- 減光率 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc FocusDimmer_DimOpacity}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc FocusDimmer_DimOpacity_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Slider x:Name="OpacitySlider" Minimum="0" Maximum="100" Width="150" Margin="0,0,12,0" ValueChanged="OnOpacityChanged" VerticalAlignment="Center"/>
+                            <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3" MinWidth="54">
+                                <TextBlock x:Name="OpacityText" Text="65%" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
 
-            <ui:CardControl x:Name="MonitorSelectorCard" Margin="0,0,0,16">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc FocusDimmer_TargetMonitor}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc FocusDimmer_TargetMonitor_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ComboBox x:Name="MonitorCombo" Width="240" SelectionChanged="OnMonitorSelectionChanged"/>
-            </ui:CardControl>
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
 
-            <!-- 基本減光設定 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,8,0,8">
-                <ui:SymbolIcon Symbol="BrightnessHigh24" FontSize="16" Foreground="#F59E0B" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc FocusDimmer_VisualSection}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                    <!-- オーバーレイカラー -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc FocusDimmer_DimColor}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc FocusDimmer_DimColor_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="ColorPreviewBorder" Width="28" Height="28" Background="#000000" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1.5" CornerRadius="14" Margin="0,0,10,0"/>
+                            <ui:TextBox x:Name="ColorBox" Width="98" Margin="0,0,8,0" TextChanged="OnColorChanged"/>
+                            <ui:Button Icon="{ui:SymbolIcon Color24}" Appearance="Primary" Padding="10,6" Click="OnPickColorClicked" ToolTip="{loc:Loc FocusDimmer_DimColor_Btn}"/>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Section 2: 対象モニターとフォーカス動作 -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
+                <ui:SymbolIcon Symbol="Desktop24" FontSize="15" Foreground="#F59E0B" Margin="0,0,8,0"/>
+                <TextBlock Text="{loc:Loc FocusDimmer_OptionsSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
             </StackPanel>
 
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="0,0,0,22">
+                <StackPanel>
+                    <!-- 全モニター連動 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc FocusDimmer_LinkMonitors}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc FocusDimmer_LinkMonitors_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="AreMonitorsLinkedSwitch" VerticalAlignment="Center" Checked="OnMonitorsLinkedChanged" Unchecked="OnMonitorsLinkedChanged"/>
+                    </Grid>
+
+                    <!-- 子設定: 個別対象モニター選択 -->
+                    <Border x:Name="MonitorSelectorCard"
+                            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="32,12,18,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{loc:Loc FocusDimmer_TargetMonitor}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                <TextBlock Text="{loc:Loc FocusDimmer_TargetMonitor_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" x:Name="MonitorCombo" Width="230" VerticalAlignment="Center" SelectionChanged="OnMonitorSelectionChanged"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- 前面ウィンドウのみ明るく表示 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc FocusDimmer_FocusActiveWindow}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc FocusDimmer_FocusActiveWindow_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            <Border Background="#14F59E0B" BorderBrush="#33F59E0B" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,8,0,0" HorizontalAlignment="Left">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ui:SymbolIcon Symbol="Warning24" FontSize="13" Foreground="#F59E0B" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{loc:Loc FocusDimmer_FocusActiveWindow_Warning}" Foreground="#D97706" FontSize="11.5" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="FocusActiveWindowSwitch" VerticalAlignment="Center" Checked="OnFocusActiveWindowChanged" Unchecked="OnFocusActiveWindowChanged"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- プロセス別ルール（前面ウィンドウのみ明るく表示がONの時のみ表示） -->
+            <StackPanel x:Name="RulesSectionGroup" Visibility="Collapsed" Margin="0,0,0,22">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
+                    <ui:SymbolIcon Symbol="AppRecent24" FontSize="15" Foreground="#F59E0B" Margin="0,0,8,0"/>
+                    <TextBlock Text="{loc:Loc FocusDimmer_RulesSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                </StackPanel>
+
+                <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10">
                     <StackPanel>
-                        <TextBlock Text="{loc:Loc FocusDimmer_DimOpacity}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc FocusDimmer_DimOpacity_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
+                        <!-- インスペクター -->
+                        <Grid Margin="18,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{loc:Loc FocusDimmer_Inspector_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                <TextBlock Text="{loc:Loc FocusDimmer_Inspector_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ui:Button Grid.Column="1" Content="{loc:Loc FocusDimmer_InspectorBtn}" Icon="{ui:SymbolIcon Symbol=Search24}" Appearance="Primary" VerticalAlignment="Center" Click="OnLaunchInspectorClicked"/>
+                        </Grid>
+
+                        <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                        <!-- 常時明るくするアプリ -->
+                        <Grid Margin="18,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{loc:Loc FocusDimmer_AlwaysBright_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                <TextBlock Text="{loc:Loc FocusDimmer_AlwaysBright_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ui:TextBox Grid.Column="1" x:Name="AlwaysBrightBox" Width="250" VerticalAlignment="Center" TextChanged="OnListChanged"/>
+                        </Grid>
+
+                        <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                        <!-- 常時減光するアプリ -->
+                        <Grid Margin="18,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{loc:Loc FocusDimmer_AlwaysDark_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                <TextBlock Text="{loc:Loc FocusDimmer_AlwaysDark_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ui:TextBox Grid.Column="1" x:Name="AlwaysDarkBox" Width="250" VerticalAlignment="Center" TextChanged="OnListChanged"/>
+                        </Grid>
                     </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Slider x:Name="OpacitySlider" Minimum="0" Maximum="100" Width="160" Margin="0,0,12,0" ValueChanged="OnOpacityChanged" VerticalAlignment="Center"/>
-                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="8,3" MinWidth="52">
-                        <TextBlock x:Name="OpacityText" Text="65%" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                </Border>
+            </StackPanel>
+
+            <!-- Section 3: アイドル減光 -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
+                <ui:SymbolIcon Symbol="Timer24" FontSize="15" Foreground="#F59E0B" Margin="0,0,8,0"/>
+                <TextBlock Text="{loc:Loc FocusDimmer_IdleSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            </StackPanel>
+
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="0,0,0,12">
+                <StackPanel>
+                    <!-- アイドル減光 ON/OFF -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc FocusDimmer_IdleDim}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc FocusDimmer_IdleDim_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="DimWhenIdleSwitch" VerticalAlignment="Center" Checked="OnOptionChanged" Unchecked="OnOptionChanged"/>
+                    </Grid>
+
+                    <!-- 子設定: アイドル詳細（同カード内ネスト表示） -->
+                    <Border x:Name="IdleDimOptionsPanel"
+                            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,1,0,0"
+                            CornerRadius="0,0,10,10">
+                        <StackPanel>
+                            <Grid Margin="32,12,18,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="{loc:Loc FocusDimmer_IdleTimeout}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                    <TextBlock Text="{loc:Loc FocusDimmer_IdleTimeout_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Slider x:Name="IdleTimeoutSlider" Minimum="1" Maximum="180" Width="150" Margin="0,0,12,0" ValueChanged="OnIdleTimeoutChanged" VerticalAlignment="Center"/>
+                                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3" MinWidth="58">
+                                        <TextBlock x:Name="IdleTimeoutText" Text="" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="32,0,18,0"/>
+
+                            <Grid Margin="32,12,18,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="{loc:Loc FocusDimmer_IdleOpacity}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                    <TextBlock Text="{loc:Loc FocusDimmer_IdleOpacity_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Slider x:Name="IdleOpacitySlider" Minimum="0" Maximum="100" Width="150" Margin="0,0,12,0" ValueChanged="OnIdleOpacityChanged" VerticalAlignment="Center"/>
+                                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3" MinWidth="54">
+                                        <TextBlock x:Name="IdleOpacityText" Text="80%" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
                     </Border>
                 </StackPanel>
-            </ui:CardControl>
-
-            <ui:CardControl Margin="0,0,0,16">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc FocusDimmer_DimColor}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc FocusDimmer_DimColor_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <!-- Current Color Preview Circle -->
-                    <Border x:Name="ColorPreviewBorder" Width="28" Height="28" Background="#000000" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1.5" CornerRadius="14" Margin="0,0,10,0"/>
-                    <ui:TextBox x:Name="ColorBox" Width="95" Margin="0,0,8,0" TextChanged="OnColorChanged"/>
-                    <ui:Button Icon="{ui:SymbolIcon Color24}" Appearance="Primary" Padding="10,6" Click="OnPickColorClicked" ToolTip="{loc:Loc FocusDimmer_DimColor_Btn}"/>
-                </StackPanel>
-            </ui:CardControl>
-
-            <!-- アイドル減光 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,8,0,8">
-                <ui:SymbolIcon Symbol="Timer24" FontSize="16" Foreground="#F59E0B" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc FocusDimmer_IdleSection}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <ui:CardControl Margin="0,0,0,6">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc FocusDimmer_IdleDim}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc FocusDimmer_IdleDim_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="DimWhenIdleSwitch" Checked="OnOptionChanged" Unchecked="OnOptionChanged"/>
-            </ui:CardControl>
-
-            <StackPanel x:Name="IdleDimOptionsPanel" Margin="0,0,0,16">
-                <ui:CardControl Margin="16,0,0,6">
-                    <ui:CardControl.Header>
-                        <StackPanel>
-                            <TextBlock Text="{loc:Loc FocusDimmer_IdleTimeout}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                            <TextBlock Text="{loc:Loc FocusDimmer_IdleTimeout_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                        </StackPanel>
-                    </ui:CardControl.Header>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Slider x:Name="IdleTimeoutSlider" Minimum="1" Maximum="180" Width="160" Margin="0,0,12,0" ValueChanged="OnIdleTimeoutChanged" VerticalAlignment="Center"/>
-                        <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="8,3" MinWidth="58">
-                            <TextBlock x:Name="IdleTimeoutText" Text="" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        </Border>
-                    </StackPanel>
-                </ui:CardControl>
-
-                <ui:CardControl Margin="16,0,0,6">
-                    <ui:CardControl.Header>
-                        <StackPanel>
-                            <TextBlock Text="{loc:Loc FocusDimmer_IdleOpacity}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                            <TextBlock Text="{loc:Loc FocusDimmer_IdleOpacity_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                        </StackPanel>
-                    </ui:CardControl.Header>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Slider x:Name="IdleOpacitySlider" Minimum="0" Maximum="100" Width="160" Margin="0,0,12,0" ValueChanged="OnIdleOpacityChanged" VerticalAlignment="Center"/>
-                        <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="8,3" MinWidth="52">
-                            <TextBlock x:Name="IdleOpacityText" Text="80%" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        </Border>
-                    </StackPanel>
-                </ui:CardControl>
-            </StackPanel>
-
-            <!-- 動作・除外オプション -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,8,0,8">
-                <ui:SymbolIcon Symbol="Options24" FontSize="16" Foreground="#F59E0B" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc FocusDimmer_OptionsSection}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <ui:CardControl Margin="0,0,0,16">
-                <ui:CardControl.Header>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc FocusDimmer_FocusActiveWindow}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc FocusDimmer_FocusActiveWindow_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0" VerticalAlignment="Center">
-                            <ui:SymbolIcon Symbol="Warning24" FontSize="13" Foreground="#F59E0B" Margin="0,0,6,0"/>
-                            <TextBlock Text="{loc:Loc FocusDimmer_FocusActiveWindow_Warning}" Foreground="#D97706" FontSize="11.5" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </StackPanel>
-                </ui:CardControl.Header>
-                <ui:ToggleSwitch x:Name="FocusActiveWindowSwitch" Checked="OnFocusActiveWindowChanged" Unchecked="OnFocusActiveWindowChanged"/>
-            </ui:CardControl>
-
-            <!-- プロセス別ルール（前面ウィンドウのみ明るく表示がONの時のみ有効） -->
-            <StackPanel x:Name="RulesSectionGroup" Visibility="Collapsed">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,8,0,8">
-                    <ui:SymbolIcon Symbol="AppRecent24" FontSize="16" Foreground="#F59E0B" Margin="0,0,8,0"/>
-                    <TextBlock Text="{loc:Loc FocusDimmer_RulesSection}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                </StackPanel>
-
-                <ui:CardControl Margin="0,0,0,6">
-                    <ui:CardControl.Header>
-                        <StackPanel>
-                            <TextBlock Text="{loc:Loc FocusDimmer_Inspector_Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                            <TextBlock Text="{loc:Loc FocusDimmer_Inspector_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                        </StackPanel>
-                    </ui:CardControl.Header>
-                    <ui:Button Content="{loc:Loc FocusDimmer_InspectorBtn}" Icon="{ui:SymbolIcon Symbol=Search24}" Appearance="Primary" Click="OnLaunchInspectorClicked"/>
-                </ui:CardControl>
-
-                <ui:CardControl Margin="0,0,0,6">
-                    <ui:CardControl.Header>
-                        <StackPanel>
-                            <TextBlock Text="{loc:Loc FocusDimmer_AlwaysBright_Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                            <TextBlock Text="{loc:Loc FocusDimmer_AlwaysBright_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                        </StackPanel>
-                    </ui:CardControl.Header>
-                    <ui:TextBox x:Name="AlwaysBrightBox" Width="260" TextChanged="OnListChanged"/>
-                </ui:CardControl>
-
-                <ui:CardControl Margin="0,0,0,16">
-                    <ui:CardControl.Header>
-                        <StackPanel>
-                            <TextBlock Text="{loc:Loc FocusDimmer_AlwaysDark_Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                            <TextBlock Text="{loc:Loc FocusDimmer_AlwaysDark_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                        </StackPanel>
-                    </ui:CardControl.Header>
-                    <ui:TextBox x:Name="AlwaysDarkBox" Width="260" TextChanged="OnListChanged"/>
-                </ui:CardControl>
-            </StackPanel>
+            </Border>
 
         </StackPanel>
     </ScrollViewer>

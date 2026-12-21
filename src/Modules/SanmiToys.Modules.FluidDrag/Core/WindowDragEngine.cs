@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using SanmiToys.Core.Helpers;
+using SanmiToys.Core.Services;
 using SanmiToys.Modules.FluidDrag.Models;
 
 namespace SanmiToys.Modules.FluidDrag.Core;
@@ -8,8 +10,8 @@ namespace SanmiToys.Modules.FluidDrag.Core;
 public class WindowDragEngine : IDisposable
 {
     private readonly Func<FluidDragSettings> _settingsAccessor;
-    private IntPtr _hookId = IntPtr.Zero;
-    private FluidDragNativeMethods.LowLevelMouseProc? _proc;
+    private readonly GlobalMouseHookHandler _mouseHandler;
+    private bool _isRunning;
 
     private bool _isPendingDrag;
     private bool _isDragging;
@@ -17,32 +19,27 @@ public class WindowDragEngine : IDisposable
     private FluidDragNativeMethods.RECT _startWindowRect;
     private IntPtr _targetHwnd = IntPtr.Zero;
 
-    public bool IsRunning => _hookId != IntPtr.Zero;
+    public bool IsRunning => _isRunning;
 
     public WindowDragEngine(Func<FluidDragSettings> settingsAccessor)
     {
         _settingsAccessor = settingsAccessor;
+        _mouseHandler = OnMouseHookEvent;
     }
 
     public void Start()
     {
-        if (_hookId != IntPtr.Zero) return;
-
-        _proc = HookCallback;
-        using var curProcess = Process.GetCurrentProcess();
-        using var curModule = curProcess.MainModule;
-        var hModule = curModule != null ? FluidDragNativeMethods.GetModuleHandle(curModule.ModuleName) : IntPtr.Zero;
-
-        _hookId = FluidDragNativeMethods.SetWindowsHookEx(FluidDragNativeMethods.WH_MOUSE_LL, _proc, hModule, 0);
+        if (_isRunning) return;
+        _isRunning = true;
+        GlobalMouseHookService.Instance.RegisterHandler(_mouseHandler, GlobalMouseMessageFilter.Move | GlobalMouseMessageFilter.Buttons);
     }
 
     public void Stop()
     {
-        if (_hookId != IntPtr.Zero)
+        if (_isRunning)
         {
-            FluidDragNativeMethods.UnhookWindowsHookEx(_hookId);
-            _hookId = IntPtr.Zero;
-            _proc = null;
+            GlobalMouseHookService.Instance.UnregisterHandler(_mouseHandler);
+            _isRunning = false;
             ResetDragState();
         }
     }
@@ -54,40 +51,35 @@ public class WindowDragEngine : IDisposable
         _targetHwnd = IntPtr.Zero;
     }
 
-    private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    private bool OnMouseHookEvent(int msg, NativeMethods.POINT pt, uint mouseData)
     {
-        if (nCode >= 0)
+        var settings = _settingsAccessor();
+        if (!settings.IsEnabled)
         {
-            var settings = _settingsAccessor();
-            if (!settings.IsEnabled)
-            {
-                ResetDragState();
-                return FluidDragNativeMethods.CallNextHookEx(_hookId, nCode, wParam, lParam);
-            }
-
-            int msg = wParam.ToInt32();
-            var hookStruct = Marshal.PtrToStructure<FluidDragNativeMethods.MSLLHOOKSTRUCT>(lParam);
-            var pt = hookStruct.pt;
-
-            switch (msg)
-            {
-                case FluidDragNativeMethods.WM_LBUTTONDOWN:
-                    HandleMouseDown(pt, settings);
-                    break;
-
-                case FluidDragNativeMethods.WM_MOUSEMOVE:
-                    HandleMouseMove(pt, settings);
-                    break;
-
-                case FluidDragNativeMethods.WM_LBUTTONUP:
-                case FluidDragNativeMethods.WM_RBUTTONDOWN:
-                case FluidDragNativeMethods.WM_MBUTTONDOWN:
-                    ResetDragState();
-                    break;
-            }
+            ResetDragState();
+            return false;
         }
 
-        return FluidDragNativeMethods.CallNextHookEx(_hookId, nCode, wParam, lParam);
+        var fluidPt = new FluidDragNativeMethods.POINT { x = pt.X, y = pt.Y };
+
+        switch (msg)
+        {
+            case NativeMethods.WM_LBUTTONDOWN:
+                HandleMouseDown(fluidPt, settings);
+                break;
+
+            case NativeMethods.WM_MOUSEMOVE:
+                HandleMouseMove(fluidPt, settings);
+                break;
+
+            case NativeMethods.WM_LBUTTONUP:
+            case NativeMethods.WM_RBUTTONDOWN:
+            case NativeMethods.WM_MBUTTONDOWN:
+                ResetDragState();
+                break;
+        }
+
+        return false;
     }
 
     private void HandleMouseDown(FluidDragNativeMethods.POINT pt, FluidDragSettings settings)
@@ -177,9 +169,10 @@ public class WindowDragEngine : IDisposable
         {
             int dX = pt.x - _startMousePoint.x;
             int dY = pt.y - _startMousePoint.y;
-            double distance = Math.Sqrt(dX * dX + dY * dY);
+            long distSq = (long)dX * dX + (long)dY * dY;
+            long thresholdSq = (long)settings.DragThresholdPixels * settings.DragThresholdPixels;
 
-            if (distance >= settings.DragThresholdPixels)
+            if (distSq >= thresholdSq)
             {
                 _isDragging = true;
                 _isPendingDrag = false;
@@ -268,13 +261,16 @@ public class WindowDragEngine : IDisposable
 
             // 自プロセスのチェック
             FluidDragNativeMethods.GetWindowThreadProcessId(rootHwnd, out uint pid);
-            if (pid == Process.GetCurrentProcess().Id)
+            if (pid == (uint)Environment.ProcessId)
             {
                 return true;
             }
 
             string processName = FluidDragNativeMethods.GetProcessNameFromHwnd(rootHwnd);
-            string title = FluidDragNativeMethods.GetWindowTitle(rootHwnd);
+            bool needTitle = settings.FilterMode == FluidDragFilterMode.Whitelist
+                ? settings.WhitelistedWindowTitles.Count > 0
+                : settings.ExcludedWindowTitles.Count > 0;
+            string title = needTitle ? FluidDragNativeMethods.GetWindowTitle(rootHwnd) : string.Empty;
 
             // エクスプローラーシェルは誤動作防止のため常時除外
             if (!string.IsNullOrEmpty(processName))

@@ -2,8 +2,11 @@ using System;
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
+using SanmiToys.Core.Helpers;
 using SanmiToys.Modules.SwiftVolume.Models;
 
 namespace SanmiToys.Modules.SwiftVolume.Core;
@@ -14,14 +17,24 @@ namespace SanmiToys.Modules.SwiftVolume.Core;
 public class MicMonitoringEngine : IDisposable
 {
     private readonly Func<SwiftVolumeSettings> _settingsAccessor;
+    private MMDevice? _inputDevice;
+    private MMDevice? _outputDevice;
     private WasapiCapture? _capture;
     private WasapiOut? _output;
     private LowLatencyMonitorWaveProvider? _waveProvider;
     private readonly object _stateLock = new();
     private bool _isStarting;
     private bool _isDisposed;
+    private bool _captureThreadBoosted;
+    private int _autoRecoveryScheduled;
 
     public bool IsRunning { get; private set; }
+
+    /// <summary>
+    /// モニタリング中のリアルタイム入力ピークレベル（0.0〜1.0）。
+    /// ポーリングスレッドから COM アクセスなしで参照可能。
+    /// </summary>
+    public float CurrentPeakLevel => IsRunning ? (_waveProvider?.CurrentPeakLevel ?? 0f) : 0f;
 
     public event Action<bool>? StateChanged;
 
@@ -36,9 +49,10 @@ public class MicMonitoringEngine : IDisposable
         {
             if (IsRunning || _isStarting || _isDisposed) return;
             _isStarting = true;
+            MemoryTrimHelper.IsRealtimeAudioActive = true;
         }
 
-        System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+        ThreadPool.QueueUserWorkItem(_ =>
         {
             try
             {
@@ -84,11 +98,15 @@ public class MicMonitoringEngine : IDisposable
         lock (_stateLock)
         {
             IsRunning = false;
+            MemoryTrimHelper.IsRealtimeAudioActive = false;
+            _captureThreadBoosted = false;
+
             try
             {
                 if (_capture != null)
                 {
                     _capture.DataAvailable -= OnCaptureDataAvailable;
+                    _capture.RecordingStopped -= OnCaptureRecordingStopped;
                     _capture.StopRecording();
                     _capture.Dispose();
                     _capture = null;
@@ -100,10 +118,25 @@ public class MicMonitoringEngine : IDisposable
             {
                 if (_output != null)
                 {
+                    _output.PlaybackStopped -= OnOutputPlaybackStopped;
                     _output.Stop();
                     _output.Dispose();
                     _output = null;
                 }
+            }
+            catch { }
+
+            try
+            {
+                _inputDevice?.Dispose();
+                _inputDevice = null;
+            }
+            catch { }
+
+            try
+            {
+                _outputDevice?.Dispose();
+                _outputDevice = null;
             }
             catch { }
 
@@ -140,7 +173,7 @@ public class MicMonitoringEngine : IDisposable
         var settings = _settingsAccessor();
         using var enumerator = new MMDeviceEnumerator();
 
-        // 1. 入力マイクデバイスの解決
+        // 1. 入力マイクデバイスの解決（GCによるCOMラッパー回収を防ぐためフィールドに保持）
         MMDevice? inputDevice = null;
         if (!string.IsNullOrEmpty(settings.MicMonitoringInputDeviceId))
         {
@@ -155,8 +188,9 @@ public class MicMonitoringEngine : IDisposable
             try { inputDevice = enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Multimedia); } catch { }
         }
         if (inputDevice == null) throw new InvalidOperationException("No audio capture device found.");
+        _inputDevice = inputDevice;
 
-        // 2. 出力デバイスの解決
+        // 2. 出力デバイスの解決（GCによるCOMラッパー回収を防ぐためフィールドに保持）
         MMDevice? outputDevice = null;
         if (!string.IsNullOrEmpty(settings.MicMonitoringOutputDeviceId))
         {
@@ -167,34 +201,125 @@ public class MicMonitoringEngine : IDisposable
             try { outputDevice = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia); } catch { }
         }
         if (outputDevice == null) throw new InvalidOperationException("No audio render device found.");
+        _outputDevice = outputDevice;
 
-        // 3. 超低遅延 WASAPI Event-Driven Capture & Out の構成 (レイテンシ約 20ms: アプリ起動時等の負荷変動にも強い安定値)
-        const int targetLatencyMs = 20;
+        // 3. 超低遅延 WASAPI Event-Driven Capture & Out の構成
+        // Event-Driven 共有モードの標準最小周期 10ms を優先し、ドライバ非対応時のみ段階的にフォールバック
+        _captureThreadBoosted = false;
 
-        _capture = new WasapiCapture(inputDevice, true, targetLatencyMs);
+        int negotiatedLatencyMs = 10;
+        (_capture, _output, negotiatedLatencyMs) = CreateLowLatencyWasapiPair(_inputDevice, _outputDevice);
+
         var inputFormat = _capture.WaveFormat;
-        var outputMixFormat = outputDevice.AudioClient.MixFormat;
+        var outputMixFormat = _output.OutputWaveFormat;
 
         float initialVol = settings.MicMonitoringVolumePercent / 100f;
         _waveProvider = new LowLatencyMonitorWaveProvider(inputFormat, outputMixFormat)
         {
-            Volume = Math.Clamp(initialVol, 0f, 1.0f)
+            Volume = Math.Clamp(initialVol, 0f, 1.0f),
+            EnableRealtimeThreadBoost = true
         };
         _waveProvider.SetNoiseGate(settings.EnableMicNoiseGate, settings.MicNoiseGateThresholdDb);
 
-        _output = new WasapiOut(outputDevice, AudioClientShareMode.Shared, true, targetLatencyMs);
         _output.Init(_waveProvider);
 
         _capture.DataAvailable += OnCaptureDataAvailable;
+        _capture.RecordingStopped += OnCaptureRecordingStopped;
+        _output.PlaybackStopped += OnOutputPlaybackStopped;
 
-        _output.Play();
+        Debug.WriteLine($"[MicMonitoringEngine] Started with WASAPI latency={negotiatedLatencyMs}ms, prebuffer={_waveProvider.PrebufferTargetFrames}f, maxCap={_waveProvider.MaxLatencyFrames}f");
+
         _capture.StartRecording();
+        _output.Play();
+    }
+
+    private static (WasapiCapture Capture, WasapiOut Output, int LatencyMs) CreateLowLatencyWasapiPair(
+        MMDevice inputDevice,
+        MMDevice outputDevice)
+    {
+        int[] candidates = [10, 15, 20];
+        Exception? lastEx = null;
+
+        foreach (int latencyMs in candidates)
+        {
+            WasapiCapture? cap = null;
+            WasapiOut? outDev = null;
+            try
+            {
+                cap = new WasapiCapture(inputDevice, true, latencyMs);
+                // 注意: outputDevice.AudioClient を直接参照すると COM ラッパーが二重生成されるため、
+                // WasapiOut を生成してから OutputWaveFormat を参照する。
+                outDev = new WasapiOut(outputDevice, AudioClientShareMode.Shared, true, latencyMs);
+                return (cap, outDev, latencyMs);
+            }
+            catch (Exception ex)
+            {
+                lastEx = ex;
+                try { cap?.Dispose(); } catch { }
+                try { outDev?.Dispose(); } catch { }
+            }
+        }
+
+        throw lastEx ?? new InvalidOperationException("Failed to initialize WASAPI capture/output.");
     }
 
     private void OnCaptureDataAvailable(object? sender, WaveInEventArgs e)
     {
+        if (!_captureThreadBoosted)
+        {
+            _captureThreadBoosted = true;
+            RealtimeAudioThreadHelper.BoostCurrentThread();
+        }
+
         if (e.BytesRecorded <= 0 || _waveProvider == null || _capture == null) return;
         _waveProvider.AddRecordedBytes(e.Buffer, 0, e.BytesRecorded);
+    }
+
+    private void OnCaptureRecordingStopped(object? sender, StoppedEventArgs e)
+    {
+        if (e.Exception != null)
+        {
+            Debug.WriteLine($"[MicMonitoringEngine] Capture stopped unexpectedly: {e.Exception.Message}");
+            ScheduleAutoRecovery();
+        }
+    }
+
+    private void OnOutputPlaybackStopped(object? sender, StoppedEventArgs e)
+    {
+        if (e.Exception != null)
+        {
+            Debug.WriteLine($"[MicMonitoringEngine] Output stopped unexpectedly: {e.Exception.Message}");
+            ScheduleAutoRecovery();
+        }
+    }
+
+    private void ScheduleAutoRecovery()
+    {
+        lock (_stateLock)
+        {
+            if (!IsRunning || _isDisposed) return;
+        }
+
+        if (Interlocked.CompareExchange(ref _autoRecoveryScheduled, 1, 0) != 0) return;
+
+        ThreadPool.QueueUserWorkItem(async _ =>
+        {
+            try
+            {
+                await System.Threading.Tasks.Task.Delay(500).ConfigureAwait(false);
+                if (_isDisposed) return;
+                var settings = _settingsAccessor();
+                if (settings.EnableMicMonitoring)
+                {
+                    Restart();
+                }
+            }
+            catch { }
+            finally
+            {
+                Interlocked.Exchange(ref _autoRecoveryScheduled, 0);
+            }
+        });
     }
 
     public void Dispose()
@@ -205,6 +330,40 @@ public class MicMonitoringEngine : IDisposable
             _isDisposed = true;
         }
         StopInternal();
+    }
+}
+
+/// <summary>
+/// Windows MMCSS (Multimedia Class Scheduler Service) およびスレッド優先度をリアルタイム音声用に引き上げるヘルパー。
+/// </summary>
+internal static class RealtimeAudioThreadHelper
+{
+    private const int AVRT_PRIORITY_CRITICAL = 2;
+
+    [DllImport("avrt.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr AvSetMmThreadCharacteristicsW(string taskName, ref uint taskIndex);
+
+    [DllImport("avrt.dll", SetLastError = true)]
+    private static extern bool AvSetMmThreadPriority(IntPtr avrtHandle, int priority);
+
+    public static void BoostCurrentThread()
+    {
+        try
+        {
+            Thread.CurrentThread.Priority = ThreadPriority.Highest;
+        }
+        catch { }
+
+        try
+        {
+            uint taskIndex = 0;
+            IntPtr handle = AvSetMmThreadCharacteristicsW("Pro Audio", ref taskIndex);
+            if (handle != IntPtr.Zero)
+            {
+                AvSetMmThreadPriority(handle, AVRT_PRIORITY_CRITICAL);
+            }
+        }
+        catch { }
     }
 }
 
@@ -235,18 +394,28 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
     private double _resampleT = 2.0;
     private bool _hasResampleHistory;
 
-    // 最新のインターリーブされたステレオ float サンプルを蓄積するリングバッファ (120ms 分)
+    // 最新のインターリーブされたステレオ float サンプルを蓄積するリングバッファ (80ms 分)
     private readonly float[] _ringBuffer;
     private readonly int _ringCapacity;
+    private readonly int _prebufferTargetFrames;
+    private readonly int _softTrimTriggerFrames;
+    private readonly int _softTrimTargetFrames;
+    private readonly int _maxLatencyFrames;
+    private readonly int _hardTrimTargetFrames;
     private int _writePos;
     private int _readPos;
     private int _availableFrames; // ステレオフレーム単位 (L+R で 1フレーム)
+    private bool _isPrebuffering = true;
     private readonly object _bufferLock = new();
 
     // アンダーラン時のクロスフェード用（再生スレッド専用）
     private float _lastOutL;
     private float _lastOutR;
     private bool _wasUnderflow;
+    private bool _renderThreadBoosted;
+
+    // リアルタイム入力ピークレベル（ポーリング時のCOMアクセス削減用）
+    private float _currentPeakLevel;
 
     // ノイズゲートDSP制御
     private volatile bool _noiseGateEnabled;
@@ -259,7 +428,56 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
     private int _gateHoldCounter;
 
     public float Volume { get; set; } = 1.0f;
+    public bool EnableRealtimeThreadBoost { get; init; }
     public WaveFormat WaveFormat => _outputFormat;
+
+    /// <summary>
+    /// 直近のマイクレコーディングから算出されたピークレベル（0.0〜1.0）を取得します。
+    /// </summary>
+    public float CurrentPeakLevel => Volatile.Read(ref _currentPeakLevel);
+
+    /// <summary>
+    /// プリバッファリング目標フレーム数（約 6ms 分）を取得します。
+    /// </summary>
+    public int PrebufferTargetFrames => _prebufferTargetFrames;
+
+    /// <summary>
+    /// 遅延蓄積の強制スキップ上限フレーム数（約 24ms 分）を取得します。
+    /// </summary>
+    public int MaxLatencyFrames => _maxLatencyFrames;
+
+    /// <summary>
+    /// 無音区間での穏やかな遅延収束を発動する閾値フレーム数（約 14ms 分）を取得します。
+    /// </summary>
+    public int SoftTrimTriggerFrames => _softTrimTriggerFrames;
+
+    /// <summary>
+    /// 現在プリバッファ蓄積待機中かどうかを取得します。
+    /// </summary>
+    public bool IsPrebuffering
+    {
+        get
+        {
+            lock (_bufferLock)
+            {
+                return _isPrebuffering;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 現在リングバッファ内に蓄積されている読み出し可能フレーム数を取得します。
+    /// </summary>
+    public int AvailableFrames
+    {
+        get
+        {
+            lock (_bufferLock)
+            {
+                return _availableFrames;
+            }
+        }
+    }
 
     public LowLatencyMonitorWaveProvider(WaveFormat inputFormat, WaveFormat outputFormat)
     {
@@ -277,10 +495,21 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
         _outputIsFloat = outputFormat.Encoding == WaveFormatEncoding.IeeeFloat ||
                          (outputFormat.Encoding == WaveFormatEncoding.Extensible && outputFormat.BitsPerSample == 32);
 
-        // バッファ容量: 120ms 分のステレオフレームを保持できる余裕を確保 (96kHzでも約92KB)
-        int ringFrames = Math.Max(1024, (int)(_outputSampleRate * 0.120));
+        // バッファ容量: 80ms 分のステレオフレームを確保（遅延蓄積を防ぎつつジッター吸収）
+        int ringFrames = Math.Max(1024, (int)(_outputSampleRate * 0.080));
         _ringCapacity = ringFrames * 2; // ステレオ (L, R)
         _ringBuffer = new float[_ringCapacity];
+
+        // プリバッファ目標値: 約 6ms 分の最小安全クッション（飢餓ループを防ぎつつ超低遅延を維持）
+        _prebufferTargetFrames = Math.Max(64, _outputSampleRate * 6 / 1000);
+
+        // 遅延収束パラメータ:
+        // - 無音/小音量区間でのソフト収束: 14ms 超で 8ms へ静かに戻し、クロックドリフト蓄積を無音のうちに解消
+        // - ハードキャップ: 24ms 超で 10ms へクロスフェード付きスキップし、常に超低遅延を保証
+        _softTrimTriggerFrames = Math.Max(_prebufferTargetFrames + 64, _outputSampleRate * 14 / 1000);
+        _softTrimTargetFrames = Math.Max(_prebufferTargetFrames, _outputSampleRate * 8 / 1000);
+        _maxLatencyFrames = Math.Max(_softTrimTriggerFrames + 64, _outputSampleRate * 24 / 1000);
+        _hardTrimTargetFrames = Math.Max(_prebufferTargetFrames, _outputSampleRate * 10 / 1000);
 
         // ノイズゲートパラメータの事前計算 (Attack 2ms, Release 50ms, Hold 150ms)
         _attackStep = 1.0f / Math.Max(1, (int)(0.002f * _outputSampleRate));
@@ -311,6 +540,7 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
             _writePos = 0;
             _readPos = 0;
             _availableFrames = 0;
+            _isPrebuffering = true;
             _gateCurrentGain = _noiseGateEnabled ? 0.0f : 1.0f;
             _gateHoldCounter = 0;
             _hasResampleHistory = false;
@@ -318,6 +548,7 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
             _lastOutL = 0f;
             _lastOutR = 0f;
             _wasUnderflow = false;
+            Volatile.Write(ref _currentPeakLevel, 0f);
             Array.Clear(_ringBuffer, 0, _ringBuffer.Length);
             Array.Clear(_historyL, 0, _historyL.Length);
             Array.Clear(_historyR, 0, _historyR.Length);
@@ -338,6 +569,7 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
                        (_inputFormat.Encoding == WaveFormatEncoding.Extensible && _inputFormat.BitsPerSample == 32);
 
         int generatedFrames = 0;
+        float batchPeak = 0f;
 
         // --- デコードおよびリサンプリング処理（再生スレッドのブロッキングを防ぐため lock の外で実行） ---
         if (!_needsResampling)
@@ -389,6 +621,11 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
                     }
                 }
                 ptr += frameSize;
+
+                float absL = Math.Abs(left);
+                float absR = Math.Abs(right);
+                if (absL > batchPeak) batchPeak = absL;
+                if (absR > batchPeak) batchPeak = absR;
 
                 _resampledOutL[i] = left;
                 _resampledOutR[i] = right;
@@ -456,6 +693,11 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
                 }
                 ptr += frameSize;
 
+                float absL = Math.Abs(left);
+                float absR = Math.Abs(right);
+                if (absL > batchPeak) batchPeak = absL;
+                if (absR > batchPeak) batchPeak = absR;
+
                 _workBufferL[3 + i] = left;
                 _workBufferR[3 + i] = right;
             }
@@ -514,6 +756,10 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
             _historyR[2] = _workBufferR[lastIdx];
         }
 
+        float prevPeak = Volatile.Read(ref _currentPeakLevel);
+        float updatedPeak = Math.Clamp(Math.Max(batchPeak, prevPeak * 0.80f), 0f, 1f);
+        Volatile.Write(ref _currentPeakLevel, updatedPeak);
+
         if (generatedFrames <= 0) return;
 
         // --- 極小時間のロック: 生成されたサンプルをリングバッファへコピー ---
@@ -535,30 +781,46 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
                 }
             }
 
-            // バッファ蓄積の許容幅を 60ms に広げ、他アプリ起動時の瞬間的なジッター（30〜40ms程度）での強制スキップを防止。
-            // 60ms を超えて滞留した場合のみ目標値（25ms）へスキップし、その際も先頭16サンプルをクロスフェードして段差（プツッ音）を除去
-            int maxLatencyFrames = (int)(_outputSampleRate * 0.060);
-            int targetLatencyFrames = (int)(_outputSampleRate * 0.025);
-            if (_availableFrames > maxLatencyFrames)
+            if (_isPrebuffering && _availableFrames >= _prebufferTargetFrames)
             {
-                int skip = _availableFrames - targetLatencyFrames;
-                int prevPos = (_readPos - 2 + _ringCapacity) % _ringCapacity;
-                float prevL = _ringBuffer[prevPos];
-                float prevR = _ringBuffer[prevPos + 1];
-
-                _readPos = (_readPos + skip * 2) % _ringCapacity;
-                _availableFrames = targetLatencyFrames;
-
-                int blendFrames = Math.Min(16, _availableFrames);
-                int blendPos = _readPos;
-                for (int b = 0; b < blendFrames; b++)
-                {
-                    float ramp = (b + 1) / (float)blendFrames;
-                    _ringBuffer[blendPos] = prevL * (1f - ramp) + _ringBuffer[blendPos] * ramp;
-                    _ringBuffer[blendPos + 1] = prevR * (1f - ramp) + _ringBuffer[blendPos + 1] * ramp;
-                    blendPos = (blendPos + 2) % _ringCapacity;
-                }
+                _isPrebuffering = false;
             }
+
+            // 1. 無音または極小音量区間（batchPeak < 0.004）でのソフト収束:
+            //    クロックドリフトや一時的な負荷で 14ms 超まで溜まった余剰遅延を、息継ぎの間に無ノイズで 8ms へ収束させる
+            if (!_isPrebuffering && _availableFrames > _softTrimTriggerFrames && batchPeak < 0.004f)
+            {
+                TrimExcessFramesLocked(_softTrimTargetFrames);
+            }
+
+            // 2. ハードキャップ: 24ms を超える滞留は即座に 10ms へスキップ（先頭16サンプルをクロスフェードして段差除去）
+            if (_availableFrames > _maxLatencyFrames)
+            {
+                TrimExcessFramesLocked(_hardTrimTargetFrames);
+            }
+        }
+    }
+
+    private void TrimExcessFramesLocked(int targetFrames)
+    {
+        if (_availableFrames <= targetFrames) return;
+
+        int skip = _availableFrames - targetFrames;
+        int prevPos = (_readPos - 2 + _ringCapacity) % _ringCapacity;
+        float prevL = _ringBuffer[prevPos];
+        float prevR = _ringBuffer[prevPos + 1];
+
+        _readPos = (_readPos + skip * 2) % _ringCapacity;
+        _availableFrames = targetFrames;
+
+        int blendFrames = Math.Min(16, _availableFrames);
+        int blendPos = _readPos;
+        for (int b = 0; b < blendFrames; b++)
+        {
+            float ramp = (b + 1) / (float)blendFrames;
+            _ringBuffer[blendPos] = prevL * (1f - ramp) + _ringBuffer[blendPos] * ramp;
+            _ringBuffer[blendPos + 1] = prevR * (1f - ramp) + _ringBuffer[blendPos + 1] * ramp;
+            blendPos = (blendPos + 2) % _ringCapacity;
         }
     }
 
@@ -631,6 +893,12 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
 
     public int Read(byte[] buffer, int offset, int count)
     {
+        if (EnableRealtimeThreadBoost && !_renderThreadBoosted)
+        {
+            _renderThreadBoosted = true;
+            RealtimeAudioThreadHelper.BoostCurrentThread();
+        }
+
         int bytesPerSample = _outputBitsPerSample / 8;
         if (bytesPerSample <= 0) bytesPerSample = 4;
         int frameSize = bytesPerSample * _outputChannels;
@@ -641,6 +909,42 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
 
         lock (_bufferLock)
         {
+            if (_isPrebuffering)
+            {
+                if (_availableFrames >= _prebufferTargetFrames)
+                {
+                    _isPrebuffering = false;
+                }
+                else
+                {
+                    // クッション蓄積待機中: 端数フレームを吸い出さずに無音（またはフェードアウト）を出力して安全マージンを確保
+                    int outIdx = offset;
+                    if (_lastOutL != 0f || _lastOutR != 0f)
+                    {
+                        int fadeFrames = Math.Min(16, totalFramesRequested);
+                        for (int f = 0; f < fadeFrames; f++)
+                        {
+                            float ramp = (fadeFrames - 1 - f) / (float)fadeFrames;
+                            WriteSampleToBuffer(buffer, outIdx, _lastOutL * ramp, _lastOutR * ramp, bytesPerSample);
+                            outIdx += frameSize;
+                        }
+                        int remClear = totalFramesRequested - fadeFrames;
+                        if (remClear > 0)
+                        {
+                            Array.Clear(buffer, outIdx, remClear * frameSize);
+                        }
+                        _lastOutL = 0f;
+                        _lastOutR = 0f;
+                    }
+                    else
+                    {
+                        Array.Clear(buffer, offset, totalFramesRequested * frameSize);
+                    }
+                    _wasUnderflow = true;
+                    return count;
+                }
+            }
+
             int framesToRead = Math.Min(totalFramesRequested, _availableFrames);
             int outByteIdx = offset;
 
@@ -698,11 +1002,13 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
             _availableFrames -= framesToRead;
 
             // マイクデータ不足（アンダーラン）時:
-            // 突然の 0 切断を避け、直前のサンプルから 0 へ 16 サンプルでスムーズにフェードアウト
+            // 突然の 0 切断を避け、直前のサンプルから 0 へ 16 サンプルでスムーズにフェードアウトし、
+            // 次回周期での連続アンダーラン（0msマージン飢餓ループ）を防ぐためプリバッファ待機へ移行
             int remainingFrames = totalFramesRequested - framesToRead;
             if (remainingFrames > 0)
             {
                 _wasUnderflow = true;
+                _isPrebuffering = true;
                 int fadeOutFrames = Math.Min(16, remainingFrames);
                 for (int f = 0; f < fadeOutFrames; f++)
                 {

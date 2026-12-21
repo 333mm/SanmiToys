@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -5,6 +6,10 @@ using System.Text.Json.Serialization;
 
 namespace SanmiToys.Core.Services;
 
+/// <summary>
+/// アプリケーション全体および各モジュールの JSON 設定を管理するサービス。
+/// アトミック書き込み（一時ファイル経由置換）および重複書き込み抑止によりディスク I/O 負荷と破損リスクを低減します。
+/// </summary>
 public class SettingsService
 {
     private static readonly Lazy<SettingsService> _instance = new(() => new SettingsService());
@@ -19,6 +24,8 @@ public class SettingsService
     private readonly string _settingsFolder;
     private readonly string _settingsFilePath;
     private JsonObject _rootObject = new();
+    private System.Threading.Timer? _deferredSaveTimer;
+    private bool _hasPendingSave;
 
     public event Action<string>? SettingsChanged;
 
@@ -54,24 +61,61 @@ public class SettingsService
         }
     }
 
+    /// <summary>
+    /// 現在の設定をディスクへアトミック書き込みします。
+    /// </summary>
     public void Save()
     {
         lock (_lock)
         {
-            try
-            {
-                if (!Directory.Exists(_settingsFolder))
-                {
-                    Directory.CreateDirectory(_settingsFolder);
-                }
+            _hasPendingSave = false;
+            WriteAtomicLocked();
+        }
+    }
 
-                var json = _rootObject.ToJsonString(_jsonOptions);
-                File.WriteAllText(_settingsFilePath, json);
-            }
-            catch (Exception ex)
+    /// <summary>
+    /// 短時間の連続更新をまとめて遅延書き込みします（スライダー操作等のディスク I/O 削減向け）。
+    /// </summary>
+    public void SaveDeferred(int debounceMs = 250)
+    {
+        lock (_lock)
+        {
+            _hasPendingSave = true;
+            _deferredSaveTimer ??= new System.Threading.Timer(_ => Flush(), null, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+            _deferredSaveTimer.Change(debounceMs, System.Threading.Timeout.Infinite);
+        }
+    }
+
+    /// <summary>
+    /// 遅延書き込み待ちの設定があれば即座にディスクへ反映します（アプリ終了時などに呼び出します）。
+    /// </summary>
+    public void Flush()
+    {
+        lock (_lock)
+        {
+            if (!_hasPendingSave) return;
+            _hasPendingSave = false;
+            WriteAtomicLocked();
+        }
+    }
+
+    private void WriteAtomicLocked()
+    {
+        try
+        {
+            if (!Directory.Exists(_settingsFolder))
             {
-                System.Diagnostics.Debug.WriteLine($"[SettingsService] Save failed: {ex.Message}");
+                Directory.CreateDirectory(_settingsFolder);
             }
+
+            string json = _rootObject.ToJsonString(_jsonOptions);
+            string tempPath = _settingsFilePath + ".tmp";
+            File.WriteAllText(tempPath, json);
+            File.Move(tempPath, _settingsFilePath, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[SettingsService] Save failed: {ex.Message}");
         }
     }
 
@@ -83,7 +127,7 @@ public class SettingsService
             {
                 try
                 {
-                    return JsonSerializer.Deserialize<T>(node.ToJsonString(), _jsonOptions) ?? new T();
+                    return node.Deserialize<T>(_jsonOptions) ?? new T();
                 }
                 catch
                 {
@@ -100,14 +144,14 @@ public class SettingsService
         {
             var node = JsonSerializer.SerializeToNode(settings, _jsonOptions);
             _rootObject[moduleId] = node;
-            
+
             // settings オブジェクト内の IsEnabled プロパティも同期抽出
             if (node is JsonObject obj && obj.TryGetPropertyValue("IsEnabled", out var isEnabledNode))
             {
                 _rootObject[$"{moduleId}_Enabled"] = isEnabledNode?.GetValue<bool>() ?? false;
             }
 
-            Save();
+            WriteAtomicLocked();
         }
         SettingsChanged?.Invoke(moduleId);
     }
@@ -130,16 +174,42 @@ public class SettingsService
 
     public void SetModuleEnabled(string moduleId, bool enabled)
     {
+        bool changed = false;
         lock (_lock)
         {
-            _rootObject[$"{moduleId}_Enabled"] = enabled;
+            bool currentFlag = _rootObject.TryGetPropertyValue($"{moduleId}_Enabled", out var existing)
+                               && existing != null
+                               && existing.GetValue<bool>();
+            bool hasFlag = _rootObject.ContainsKey($"{moduleId}_Enabled");
+
+            if (!hasFlag || currentFlag != enabled)
+            {
+                _rootObject[$"{moduleId}_Enabled"] = enabled;
+                changed = true;
+            }
+
             if (_rootObject.TryGetPropertyValue(moduleId, out var modNode) && modNode is JsonObject obj)
             {
-                obj["IsEnabled"] = enabled;
+                bool currentNested = obj.TryGetPropertyValue("IsEnabled", out var nested)
+                                     && nested != null
+                                     && nested.GetValue<bool>();
+                if (!obj.ContainsKey("IsEnabled") || currentNested != enabled)
+                {
+                    obj["IsEnabled"] = enabled;
+                    changed = true;
+                }
             }
-            Save();
+
+            if (changed)
+            {
+                WriteAtomicLocked();
+            }
         }
-        SettingsChanged?.Invoke(moduleId);
+
+        if (changed)
+        {
+            SettingsChanged?.Invoke(moduleId);
+        }
     }
 
     public T GetGeneralSetting<T>(string key, T defaultValue = default!)
@@ -166,7 +236,7 @@ public class SettingsService
         lock (_lock)
         {
             _rootObject[$"General_{key}"] = JsonValue.Create(value);
-            Save();
+            WriteAtomicLocked();
         }
         SettingsChanged?.Invoke($"General_{key}");
     }

@@ -39,12 +39,12 @@ public class SnapTransModule : IToyModule
             {
                 _settings.IsEnabled = value;
                 _settingsService.SetModuleSettings(Id, _settings);
-                _settingsService.SetModuleEnabled(Id, value);
 
                 if (value)
                 {
                     UpdateHotkeyRegistration();
                     UpdateSelectionEngineState();
+                    _ = _translationService.WarmUpAsync(_settings);
                 }
                 else
                 {
@@ -68,6 +68,7 @@ public class SnapTransModule : IToyModule
         if (_settings.IsEnabled)
         {
             Start();
+            _ = _translationService.WarmUpAsync(_settings);
         }
 
         return Task.CompletedTask;
@@ -169,14 +170,14 @@ public class SnapTransModule : IToyModule
         TriggerSnipping();
     }
 
-    public void UpdateHotkeyRegistration()
+    public bool UpdateHotkeyRegistration()
     {
         EnsureMessageWindow();
-        if (_hwndSource == null) return;
+        if (_hwndSource == null) return false;
 
         UnregisterHotkey();
 
-        if (!IsEnabled) return;
+        if (!IsEnabled) return true;
 
         uint modifiers = NativeMethods.MOD_NOREPEAT;
         if (_settings.HotkeyCtrl) modifiers |= NativeMethods.MOD_CONTROL;
@@ -184,14 +185,66 @@ public class SnapTransModule : IToyModule
         if (_settings.HotkeyShift) modifiers |= NativeMethods.MOD_SHIFT;
         if (_settings.HotkeyWin) modifiers |= NativeMethods.MOD_WIN;
 
-        if (Enum.TryParse<Key>(_settings.HotkeyKey, true, out var key) && key != Key.None)
+        if (TryParseHotkeyKey(_settings.HotkeyKey, out var key))
         {
             uint vk = (uint)KeyInterop.VirtualKeyFromKey(key);
             if (vk != 0)
             {
                 _isHotkeyRegistered = NativeMethods.RegisterHotKey(_hwndSource.Handle, HOTKEY_ID, modifiers, vk);
+                return _isHotkeyRegistered;
             }
         }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 設定画面でホットキー入力ボックスにフォーカスがある間、既存のグローバルホットキーを一時解除します。
+    /// </summary>
+    public void SuspendHotkeyRegistration()
+    {
+        UnregisterHotkey();
+    }
+
+    /// <summary>
+    /// 保存されているホットキー文字列（"T", "D1", "1", "NumPad1", "Num1" 等）を WPF の <see cref="Key"/> へ安全に変換します。
+    /// 数字文字列（"1" 等）が <see cref="Enum.TryParse{TEnum}(string?, bool, out TEnum)"/> で <see cref="Key.Cancel"/> 等に誤変換されるのを防ぎます。
+    /// </summary>
+    internal static bool TryParseHotkeyKey(string? keyName, out Key key)
+    {
+        key = Key.None;
+        if (string.IsNullOrWhiteSpace(keyName))
+        {
+            return false;
+        }
+
+        string trimmed = keyName.Trim();
+        if (trimmed.Equals("None", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (trimmed.Length == 1 && char.IsDigit(trimmed[0]))
+        {
+            key = (Key)((int)Key.D0 + (trimmed[0] - '0'));
+            return true;
+        }
+
+        if (trimmed.Length == 4 &&
+            trimmed.StartsWith("Num", StringComparison.OrdinalIgnoreCase) &&
+            char.IsDigit(trimmed[3]))
+        {
+            key = (Key)((int)Key.NumPad0 + (trimmed[3] - '0'));
+            return true;
+        }
+
+        if (Enum.TryParse<Key>(trimmed, ignoreCase: true, out var parsed) && parsed != Key.None)
+        {
+            key = parsed;
+            return true;
+        }
+
+        return false;
     }
 
     private void UnregisterHotkey()

@@ -1,0 +1,92 @@
+name: Publish GitHub Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: Build and publish Windows release
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out the tagged source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Derive and validate release version
+        id: version
+        shell: pwsh
+        run: |
+          $version = '${{ github.ref_name }}' -replace '^v', ''
+          if ($version -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') {
+            throw "Tag '${{ github.ref_name }}' is not a supported semantic version. Use tags such as v1.2.3 or v1.2.3-beta.1."
+          }
+
+          "value=$version" >> $env:GITHUB_OUTPUT
+          "is_prerelease=$($version.Contains('-').ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      - name: Restore NuGet packages
+        run: dotnet restore tests/SanmiToys.Tests/SanmiToys.Tests.csproj
+
+      - name: Run tests
+        run: dotnet test tests/SanmiToys.Tests/SanmiToys.Tests.csproj -c Release --no-restore
+
+      - name: Install Velopack CLI
+        shell: pwsh
+        run: |
+          dotnet tool install --global vpk --version 1.2.0
+          "$env:USERPROFILE\.dotnet\tools" >> $env:GITHUB_PATH
+
+      - name: Download current Velopack feed
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $vpkArgs = @(
+            'download', 'github',
+            '--repoUrl', 'https://github.com/${{ github.repository }}',
+            '--token', $env:GH_TOKEN,
+            '--outputDir', 'Releases/Win32')
+          if ('${{ steps.version.outputs.is_prerelease }}' -eq 'true') { $vpkArgs += '--pre' }
+          & vpk @vpkArgs
+          if ($LASTEXITCODE -ne 0) {
+            Write-Warning 'No previous Velopack feed was downloaded. Publishing a full release without a delta package.'
+          }
+
+      - name: Build Velopack package
+        shell: pwsh
+        run: .\build-installer.ps1 -Version '${{ steps.version.outputs.value }}' -Target Win32
+
+      - name: Publish Velopack update to GitHub Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $vpkArgs = @(
+            'upload', 'github',
+            '--repoUrl', 'https://github.com/${{ github.repository }}',
+            '--token', $env:GH_TOKEN,
+            '--outputDir', 'Releases/Win32',
+            '--publish',
+            '--merge',
+            '--tag', 'v${{ steps.version.outputs.value }}',
+            '--releaseName', 'SanmiToys ${{ steps.version.outputs.value }}')
+          if ('${{ steps.version.outputs.is_prerelease }}' -eq 'true') { $vpkArgs += '--pre' }
+          & vpk @vpkArgs
+
+      - name: Save release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SanmiToys-${{ steps.version.outputs.value }}
+          path: Releases/Win32/
+          if-no-files-found: error

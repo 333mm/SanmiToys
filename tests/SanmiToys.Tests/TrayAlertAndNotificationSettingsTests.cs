@@ -1,0 +1,354 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using System.Windows;
+using SanmiToys.Core.Services;
+using SanmiToys.Modules.OmniGlance;
+using SanmiToys.Modules.OmniGlance.Models;
+using SanmiToys.Modules.OmniGlance.Services;
+using SanmiToys.Modules.OmniGlance.Views;
+using Xunit;
+
+namespace SanmiToys.Tests;
+
+/// <summary>
+/// OmniGlance のタスクトレイ単独モードでの各種警告通知、タスクバー位置準拠の配置計算、
+/// 通知設定の表示条件、およびバッテリー閾値表記を検証するユニットテスト。
+/// </summary>
+[Collection("Localization")]
+public class TrayAlertAndNotificationSettingsTests
+{
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, false)]
+    public void NotificationSettings_VisibleWhenEitherOverlayOrTrayIsEnabled(
+        bool enableOverlay, bool enableTrayIcons, bool expectedVisible)
+    {
+        Assert.Equal(expectedVisible, OmniGlanceSettingsView.ShouldShowNotificationSettings(enableOverlay, enableTrayIcons));
+    }
+
+    [Fact]
+    public void TrayAlertToastWindow_DetectTaskbarEdgeFromBounds_DetectsAllFourEdges()
+    {
+        var screen = new Rect(0, 0, 1920, 1080);
+
+        Assert.Equal(TaskbarEdge.Bottom, TrayAlertToastWindow.DetectTaskbarEdgeFromBounds(screen, new Rect(0, 0, 1920, 1032)));
+        Assert.Equal(TaskbarEdge.Top, TrayAlertToastWindow.DetectTaskbarEdgeFromBounds(screen, new Rect(0, 48, 1920, 1032)));
+        Assert.Equal(TaskbarEdge.Left, TrayAlertToastWindow.DetectTaskbarEdgeFromBounds(screen, new Rect(64, 0, 1856, 1080)));
+        Assert.Equal(TaskbarEdge.Right, TrayAlertToastWindow.DetectTaskbarEdgeFromBounds(screen, new Rect(0, 0, 1856, 1080)));
+    }
+
+    [Fact]
+    public void TrayAlertToastWindow_CalculateToastPosition_AlignsWithTaskbarEdge()
+    {
+        double w = 340;
+        double h = 90;
+        double margin = 14;
+
+        var bottomWork = new Rect(0, 0, 1920, 1032);
+        var (bLeft, bTop) = TrayAlertToastWindow.CalculateToastPosition(TaskbarEdge.Bottom, bottomWork, w, h, margin);
+        Assert.Equal(bottomWork.Right - w + margin - 12, bLeft, 1);
+        Assert.Equal(bottomWork.Bottom - h + margin - 10, bTop, 1);
+
+        var topWork = new Rect(0, 48, 1920, 1032);
+        var (tLeft, tTop) = TrayAlertToastWindow.CalculateToastPosition(TaskbarEdge.Top, topWork, w, h, margin);
+        Assert.Equal(topWork.Right - w + margin - 12, tLeft, 1);
+        Assert.Equal(topWork.Top - margin + 10, tTop, 1);
+
+        var leftWork = new Rect(64, 0, 1856, 1080);
+        var (lLeft, lTop) = TrayAlertToastWindow.CalculateToastPosition(TaskbarEdge.Left, leftWork, w, h, margin);
+        Assert.Equal(leftWork.Left - margin + 10, lLeft, 1);
+        Assert.Equal(leftWork.Bottom - h + margin - 12, lTop, 1);
+
+        var rightWork = new Rect(0, 0, 1856, 1080);
+        var (rLeft, rTop) = TrayAlertToastWindow.CalculateToastPosition(TaskbarEdge.Right, rightWork, w, h, margin);
+        Assert.Equal(rightWork.Right - w + margin - 10, rLeft, 1);
+        Assert.Equal(rightWork.Bottom - h + margin - 12, rTop, 1);
+    }
+
+    [Fact]
+    public async Task OmniGlanceModule_TrayOnlyMode_DispatchesCpuGpuRamAndBatteryAlerts()
+    {
+        var settingsService = new SettingsService();
+        var module = new OmniGlanceModule(settingsService)
+        {
+            SkipTrayUiForTest = true
+        };
+
+        var dispatched = new List<IslandAlertInfo>();
+        module.TrayAlertDispatchedForTest = alert => dispatched.Add(alert);
+
+        module.Settings.IsEnabled = true;
+        module.Settings.EnableOverlay = false;
+        module.Settings.EnableTrayIcons = true;
+        module.Settings.EnableCpuTempAlert = true;
+        module.Settings.CpuTempAlertThreshold = 80;
+        module.Settings.EnableGpuTempAlert = true;
+        module.Settings.GpuTempAlertThreshold = 80;
+        module.Settings.EnableMemoryAlert = true;
+        module.Settings.MemoryAlertThreshold = 85;
+
+        await module.InitializeAsync();
+        module.SyncTrayAndServicesState();
+
+        Assert.True(module.IsTrayFeatureActive);
+        Assert.False(module.IsOverlayActive);
+
+        // 1. CPU 高温
+        var perf = new SystemPerformanceInfo { CpuTemperature = 86, GpuTemperature = 50, RamUsage = 50 };
+        var now = new DateTime(2026, 12, 11, 12, 0, 0);
+        module.EvaluateTrayOnlyPerformanceAlerts(perf, now);
+
+        // 2. GPU 高温
+        perf.CpuTemperature = 55;
+        perf.GpuTemperature = 84;
+        module.EvaluateTrayOnlyPerformanceAlerts(perf, now.AddSeconds(5));
+
+        // 3. メモリ逼迫
+        perf.GpuTemperature = 55;
+        perf.RamUsage = 92;
+        module.EvaluateTrayOnlyPerformanceAlerts(perf, now.AddSeconds(10));
+
+        // 4. バッテリー低下警告（テストトリガー経由）
+        module.TriggerTestBatteryAlert();
+
+        Assert.Equal(4, dispatched.Count);
+        Assert.Equal(IslandAlertType.CpuTemperature, dispatched[0].Type);
+        Assert.Equal(IslandAlertType.GpuTemperature, dispatched[1].Type);
+        Assert.Equal(IslandAlertType.MemoryUsage, dispatched[2].Type);
+        Assert.Equal(IslandAlertType.CriticalBattery, dispatched[3].Type);
+
+        // オーバーレイ有効時はトレイ単独アラート経路は重複発火しない
+        dispatched.Clear();
+        module.Settings.EnableOverlay = true;
+        module.SyncTrayAndServicesState();
+        perf.CpuTemperature = 90;
+        module.EvaluateTrayOnlyPerformanceAlerts(perf, now.AddMinutes(10));
+        Assert.Empty(dispatched);
+
+        module.Stop();
+    }
+
+    [Fact]
+    public void BatteryThresholdLabels_ExplicitlyMentionBatteryAndAvoidParentheses()
+    {
+        var loc = LocalizationService.Instance;
+        string original = loc.CurrentLanguageCode;
+
+        try
+        {
+            loc.SetTemporaryLanguage("ja");
+            Assert.Contains("バッテリー", loc["OmniGlance_LowThreshold"]);
+            Assert.Contains("バッテリー", loc["OmniGlance_CriticalThreshold"]);
+            Assert.DoesNotContain("(", loc["OmniGlance_LowThreshold"]);
+            Assert.DoesNotContain("（", loc["OmniGlance_LowThreshold"]);
+            Assert.DoesNotContain("(", loc["OmniGlance_CriticalThreshold"]);
+            Assert.DoesNotContain("（", loc["OmniGlance_CriticalThreshold"]);
+
+            loc.SetTemporaryLanguage("en");
+            Assert.Contains("Battery", loc["OmniGlance_LowThreshold"], StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Battery", loc["OmniGlance_CriticalThreshold"], StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("(", loc["OmniGlance_LowThreshold"]);
+            Assert.DoesNotContain("(", loc["OmniGlance_CriticalThreshold"]);
+        }
+        finally
+        {
+            loc.SetTemporaryLanguage(original);
+        }
+    }
+
+    [Fact]
+    public void OmniGlanceSettings_EnableChargingStateAlert_DefaultsToBatteryDisplayState()
+    {
+        // デフォルト（オーバーレイ＋バッテリー表示 ON）では ON
+        var defaultSettings = new OmniGlanceSettings();
+        Assert.True(defaultSettings.EnableChargingStateAlert);
+
+        // タスクトレイ単独モードでバッテリー表示 ON のとき ON
+        var trayBatteryOn = new OmniGlanceSettings
+        {
+            EnableOverlay = false,
+            ShowBattery = false,
+            EnableTrayIcons = true,
+            TrayShowBattery = true
+        };
+        Assert.True(trayBatteryOn.EnableChargingStateAlert);
+
+        // オーバーレイ・タスクトレイともにバッテリー表示 OFF のとき OFF
+        var batteryDisplayOff = new OmniGlanceSettings
+        {
+            EnableOverlay = true,
+            ShowBattery = false,
+            EnableTrayIcons = true,
+            TrayShowBattery = false
+        };
+        Assert.False(batteryDisplayOff.EnableChargingStateAlert);
+
+        // 明示的に OFF / ON を指定した場合はその値が優先されること
+        trayBatteryOn.EnableChargingStateAlert = false;
+        Assert.False(trayBatteryOn.EnableChargingStateAlert);
+
+        batteryDisplayOff.EnableChargingStateAlert = true;
+        Assert.True(batteryDisplayOff.EnableChargingStateAlert);
+    }
+
+    [Fact]
+    public void BatteryMonitorService_EvaluateChargingTransition_DetectsStartStopAndRespectsOption()
+    {
+        var cache = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var settings = new OmniGlanceSettings { EnableChargingStateAlert = true };
+
+        var mouse = new DeviceBatteryInfo
+        {
+            Id = "WIRELESS_PID",
+            Name = "Sprime PM1",
+            Category = DeviceCategory.Mouse,
+            BatteryLevel = 45,
+            IsCharging = false,
+            IsOptionEnabled = true
+        };
+
+        // 初回検出時はベースライン記録のみで通知しないこと
+        Assert.Null(BatteryMonitorService.EvaluateChargingTransition(cache, mouse, settings));
+
+        // 変化なしは通知しないこと
+        Assert.Null(BatteryMonitorService.EvaluateChargingTransition(cache, mouse, settings));
+
+        // ケーブル接続で有線 PID に変わっても Name で同一デバイスと認識し、充電開始を検知すること
+        var mouseWired = new DeviceBatteryInfo
+        {
+            Id = "WIRED_PID",
+            Name = "Sprime PM1",
+            Category = DeviceCategory.Mouse,
+            BatteryLevel = 46,
+            IsCharging = true,
+            IsOptionEnabled = true
+        };
+        Assert.Equal(true, BatteryMonitorService.EvaluateChargingTransition(cache, mouseWired, settings));
+
+        // 充電継続中は重複通知しないこと
+        Assert.Null(BatteryMonitorService.EvaluateChargingTransition(cache, mouseWired, settings));
+
+        // 充電終了（抜去・完了）を検知すること
+        mouse.BatteryLevel = 100;
+        mouse.IsCharging = false;
+        Assert.Equal(false, BatteryMonitorService.EvaluateChargingTransition(cache, mouse, settings));
+
+        // オプション OFF 時は通知せず状態のみ更新すること
+        settings.EnableChargingStateAlert = false;
+        mouse.IsCharging = true;
+        Assert.Null(BatteryMonitorService.EvaluateChargingTransition(cache, mouse, settings));
+
+        // オプションを再度 ON にしても直前の true が記録済みなので誤発火せず、次の false で終了通知すること
+        settings.EnableChargingStateAlert = true;
+        Assert.Null(BatteryMonitorService.EvaluateChargingTransition(cache, mouse, settings));
+        mouse.IsCharging = false;
+        Assert.Equal(false, BatteryMonitorService.EvaluateChargingTransition(cache, mouse, settings));
+
+        // 個別無効化されたデバイスは通知しないこと
+        mouse.IsOptionEnabled = false;
+        mouse.IsCharging = true;
+        Assert.Null(BatteryMonitorService.EvaluateChargingTransition(cache, mouse, settings));
+    }
+
+    [Fact]
+    public void OmniGlanceModule_BuildChargingAlertInfo_BuildsDistinctAlertsForStartStopAndFull()
+    {
+        var loc = LocalizationService.Instance;
+        string original = loc.CurrentLanguageCode;
+        try
+        {
+            loc.SetTemporaryLanguage("ja");
+            var dev = new DeviceBatteryInfo
+            {
+                Id = "DEV1",
+                Name = "Test Mouse",
+                Category = DeviceCategory.Mouse,
+                BatteryLevel = 55,
+                IsCharging = true
+            };
+
+            var startAlert = OmniGlanceModule.BuildChargingAlertInfo(dev, isCharging: true);
+            Assert.Equal(IslandAlertType.ChargingStarted, startAlert.Type);
+            Assert.Equal("CHG", startAlert.BadgeText);
+            Assert.Equal("55%", startAlert.LevelText);
+            Assert.Contains("Test Mouse", startAlert.Message);
+
+            dev.BatteryLevel = 72;
+            dev.IsCharging = false;
+            var stopAlert = OmniGlanceModule.BuildChargingAlertInfo(dev, isCharging: false);
+            Assert.Equal(IslandAlertType.ChargingStopped, stopAlert.Type);
+            Assert.Equal("END", stopAlert.BadgeText);
+            Assert.Equal(loc["OmniGlance_Alert_ChargingStoppedTitle"], stopAlert.Title);
+
+            dev.BatteryLevel = 100;
+            var fullAlert = OmniGlanceModule.BuildChargingAlertInfo(dev, isCharging: false);
+            Assert.Equal(IslandAlertType.ChargingStopped, fullAlert.Type);
+            Assert.Equal("FULL", fullAlert.BadgeText);
+            Assert.Equal(loc["OmniGlance_Alert_ChargingCompletedTitle"], fullAlert.Title);
+        }
+        finally
+        {
+            loc.SetTemporaryLanguage(original);
+        }
+    }
+
+    [Fact]
+    public async Task OmniGlanceModule_TrayOnlyMode_StartsBatteryServiceWhenChargingAlertEnabled()
+    {
+        var module = new OmniGlanceModule(new SettingsService())
+        {
+            SkipTrayUiForTest = true
+        };
+        module.Settings.IsEnabled = true;
+        module.Settings.EnableOverlay = false;
+        module.Settings.EnableTrayIcons = true;
+        module.Settings.TrayShowBattery = false;
+        module.Settings.EnableChargingStateAlert = false;
+
+        await module.InitializeAsync();
+        Assert.False(module.IsBatteryServiceRunning);
+
+        module.Settings.EnableChargingStateAlert = true;
+        module.SyncTrayAndServicesState();
+        Assert.True(module.IsBatteryServiceRunning);
+
+        module.Stop();
+    }
+
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    [InlineData("zh-Hans")]
+    [InlineData("zh-Hant")]
+    [InlineData("ko")]
+    [InlineData("de")]
+    [InlineData("fr")]
+    [InlineData("es")]
+    public void ChargingAlertLocalizationKeys_ResolveAcrossAllLanguages(string langCode)
+    {
+        var loc = new LocalizationService();
+        loc.SetTemporaryLanguage(langCode);
+
+        string[] keys =
+        {
+            "OmniGlance_ChargingAlert_Title",
+            "OmniGlance_ChargingAlert_Desc",
+            "OmniGlance_Alert_ChargingStartedTitle",
+            "OmniGlance_Alert_ChargingStartedFormat",
+            "OmniGlance_Alert_ChargingStoppedTitle",
+            "OmniGlance_Alert_ChargingStoppedFormat",
+            "OmniGlance_Alert_ChargingCompletedTitle",
+            "OmniGlance_Alert_ChargingCompletedFormat"
+        };
+
+        foreach (var key in keys)
+        {
+            string val = loc[key];
+            Assert.False(string.IsNullOrWhiteSpace(val));
+            Assert.NotEqual(key, val);
+        }
+    }
+}

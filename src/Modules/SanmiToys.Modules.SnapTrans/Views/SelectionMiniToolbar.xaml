@@ -10,39 +10,118 @@
         Topmost="True"
         ShowInTaskbar="False"
         ShowActivated="False"
+        ResizeMode="NoResize"
         SizeToContent="WidthAndHeight"
         WindowStartupLocation="Manual"
         FontFamily="{loc:LocFont}">
-    <Grid Margin="2">
-        <!-- 透過背景レイヤー (透過率0.7) -->
-        <Border Background="{DynamicResource ApplicationBackgroundBrush}"
-                BorderBrush="{DynamicResource ControlElevationBorderBrush}"
+    <Window.Resources>
+        <!-- テーマ別ダイナミックブラシ（コードビハインドの ApplyTheme で更新） -->
+        <SolidColorBrush x:Key="PillBackgroundBrush" Color="#E818191F"/>
+        <SolidColorBrush x:Key="PillBorderBrush" Color="#1FFFFFFF"/>
+        <SolidColorBrush x:Key="PillDividerBrush" Color="#17FFFFFF"/>
+        <SolidColorBrush x:Key="PillTextBrush" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="PillIconBrush" Color="#C7F1F5F9"/>
+        <SolidColorBrush x:Key="PillButtonHoverBrush" Color="#1AFFFFFF"/>
+        <SolidColorBrush x:Key="PillButtonPressedBrush" Color="#29FFFFFF"/>
+        <SolidColorBrush x:Key="PillCopiedBgBrush" Color="#2410B981"/>
+        <SolidColorBrush x:Key="PillCopiedIconBrush" Color="#10B981"/>
+
+        <!-- 円形フラットアイコンボタン（ResultOverlay 案C と統一） -->
+        <Style x:Key="PillIconButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="{DynamicResource PillIconBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="BtnBorder"
+                                CornerRadius="14"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="{DynamicResource PillButtonHoverBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource PillTextBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="{DynamicResource PillButtonPressedBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- コピー完了状態 -->
+        <Style x:Key="PillCopiedButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource PillIconButtonStyle}">
+            <Setter Property="Background" Value="{DynamicResource PillCopiedBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PillCopiedIconBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border CornerRadius="14"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <!-- 外側ドロップシャドウ余白（不要な領域を最小限に抑える） -->
+    <Grid x:Name="RootShadowHost" Margin="2">
+        <!-- コンパクト・フローティング・ピル本体（案C） -->
+        <Border x:Name="CardBorder"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Background="{DynamicResource PillBackgroundBrush}"
+                BorderBrush="{DynamicResource PillBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="6"
-                Opacity="0.7">
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="6" ShadowDepth="1.5" Opacity="0.2" RenderingBias="Performance"/>
-            </Border.Effect>
+                CornerRadius="13"
+                Padding="4,3"
+                SnapsToDevicePixels="True">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <!-- 翻訳ボタン -->
+                <Button x:Name="TranslateButton"
+                        Style="{StaticResource PillIconButtonStyle}"
+                        ToolTip="{loc:Loc SnapTrans_ToolTip_Translate}"
+                        Click="OnTranslateClicked">
+                    <ui:SymbolIcon Symbol="Translate24" FontSize="13"/>
+                </Button>
+
+                <!-- 縦区切り線 -->
+                <Border Width="1"
+                        Height="14"
+                        Margin="3,0"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource PillDividerBrush}"
+                        SnapsToDevicePixels="True"/>
+
+                <!-- コピーボタン -->
+                <Button x:Name="CopyButton"
+                        Style="{StaticResource PillIconButtonStyle}"
+                        ToolTip="{loc:Loc SnapTrans_ToolTip_Copy}"
+                        Click="OnCopyClicked">
+                    <ui:SymbolIcon x:Name="CopyIcon" Symbol="Copy24" FontSize="13"/>
+                </Button>
+            </StackPanel>
         </Border>
-
-        <!-- コンテンツレイヤー -->
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,3">
-            <!-- 翻訳ボタン -->
-            <ui:Button x:Name="TranslateButton"
-                       Icon="{ui:SymbolIcon Translate24}"
-                       ToolTip="{loc:Loc SnapTrans_ToolTip_Translate}"
-                       Appearance="Secondary"
-                       Padding="6,4"
-                       Margin="0,0,3,0"
-                       Click="OnTranslateClicked"/>
-
-            <!-- コピーボタン -->
-            <ui:Button x:Name="CopyButton"
-                       Icon="{ui:SymbolIcon Copy24}"
-                       ToolTip="{loc:Loc SnapTrans_ToolTip_Copy}"
-                       Appearance="Secondary"
-                       Padding="6,4"
-                       Click="OnCopyClicked"/>
-        </StackPanel>
     </Grid>
 </Window>

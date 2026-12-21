@@ -19,6 +19,9 @@ public static class AudioDeviceHelper
     private static MMDeviceEnumerator? _notificationEnumerator;
     private static MMDevice? _currentDefaultDevice;
     private static AudioEndpointVolumeNotificationDelegate? _volumeNotificationHandler;
+    private static MMDevice? _currentDefaultInputDevice;
+    private static AudioEndpointVolumeNotificationDelegate? _inputVolumeNotificationHandler;
+    private static string _lastDefaultInputDeviceId = "";
     private static readonly AudioNotificationClient _notificationClient = new();
     private static readonly object _deviceLock = new();
     private static int _syncRequestId = 0;
@@ -26,9 +29,15 @@ public static class AudioDeviceHelper
     private static volatile string _cachedDefaultDeviceName = "";
     private static float _lastSyncedVolume = -1f;
     private static bool _lastSyncedMuted = false;
+    private static long _lastEndpointVerifyTicks = 0;
+    private const long ENDPOINT_VERIFY_INTERVAL_MS = 15000;
 
     public static event Action<float, bool>? MasterVolumeChanged;
     public static event Action? DefaultDeviceChanged;
+    /// <summary>
+    /// 既定入力（マイク）デバイスのミュート状態が変更されたときに発火します（完全イベント駆動）。
+    /// </summary>
+    public static event Action<bool>? InputMuteChanged;
 
     static AudioDeviceHelper()
     {
@@ -45,6 +54,7 @@ public static class AudioDeviceHelper
         try
         {
             AttachToDefaultDevice();
+            AttachToDefaultInputDevice();
         }
         catch { }
     }
@@ -53,7 +63,11 @@ public static class AudioDeviceHelper
     {
         public void OnDefaultDeviceChanged(DataFlow dataFlow, Role role, string defaultDeviceId)
         {
-            if (dataFlow == DataFlow.Render && role == Role.Multimedia)
+            if (dataFlow == DataFlow.Render && (role == Role.Multimedia || role == Role.Console))
+            {
+                ScheduleDeviceChange();
+            }
+            else if (dataFlow == DataFlow.Capture && (role == Role.Communications || role == Role.Multimedia))
             {
                 ScheduleDeviceChange();
             }
@@ -84,15 +98,23 @@ public static class AudioDeviceHelper
             {
                 try
                 {
-                    // 連続変更のバウンスを最速で吸収 (30ms)
-                    // CancellationToken を使用せず世代IDで比較することで TaskCanceledException のスローを防止
-                    await System.Threading.Tasks.Task.Delay(30);
+                    // 連続変更のバウンスを吸収 (120ms) し、同一IDの再接続でもCOMプロキシを強制再アタッチ
+                    await System.Threading.Tasks.Task.Delay(120).ConfigureAwait(false);
                     if (Interlocked.CompareExchange(ref _syncRequestId, 0, 0) != currentId)
                     {
                         return;
                     }
 
-                    PerformDeviceSync();
+                    PerformDeviceSync(forceReattach: true);
+
+                    // USB/Bluetooth等のドライバ初期化遅延をカバーするため、安定後に再検証
+                    await System.Threading.Tasks.Task.Delay(750).ConfigureAwait(false);
+                    if (Interlocked.CompareExchange(ref _syncRequestId, 0, 0) != currentId)
+                    {
+                        return;
+                    }
+
+                    PerformDeviceSync(forceReattach: false);
                 }
                 catch (Exception ex)
                 {
@@ -101,25 +123,30 @@ public static class AudioDeviceHelper
             });
         }
 
-        private static void PerformDeviceSync()
+        private static void PerformDeviceSync(bool forceReattach)
         {
             try
             {
-                bool deviceChanged = AttachToDefaultDevice();
-                if (deviceChanged)
+                bool deviceChanged = AttachToDefaultDevice(forceReattach);
+                bool inputChanged = AttachToDefaultInputDevice(forceReattach);
+                if (deviceChanged || inputChanged)
                 {
-                    DefaultDeviceChanged?.Invoke();
+                    try { DefaultDeviceChanged?.Invoke(); } catch { }
+                }
+                if (inputChanged)
+                {
+                    try { InputMuteChanged?.Invoke(GetIsInputMuted()); } catch { }
                 }
 
                 float vol = GetMasterVolume();
                 bool muted = GetIsMuted();
 
                 bool volumeChanged = Math.Abs(_lastSyncedVolume - vol) > 0.5f || _lastSyncedMuted != muted;
-                if (deviceChanged || volumeChanged)
+                if (deviceChanged || volumeChanged || forceReattach)
                 {
                     _lastSyncedVolume = vol;
                     _lastSyncedMuted = muted;
-                    MasterVolumeChanged?.Invoke(vol, muted);
+                    try { MasterVolumeChanged?.Invoke(vol, muted); } catch { }
                     SanmiToys.Core.Services.AppLogger.Info("SwiftVolume", $"Default audio device synced: {GetDefaultDeviceName()} (Vol: {vol:F0}%, Muted: {muted})");
                 }
             }
@@ -130,9 +157,13 @@ public static class AudioDeviceHelper
         }
     }
 
-    private static bool AttachToDefaultDevice()
+    /// <summary>
+    /// 現在の既定出力デバイスへ再アタッチします。
+    /// forceReattach が true の場合、同一デバイスIDであっても古いCOMプロキシを破棄して再接続します。
+    /// </summary>
+    private static bool AttachToDefaultDevice(bool forceReattach = false)
     {
-        // 1. 重い COM 操作（エンドポイント取得・プロパティ読み取り）を lock の外で先行実行し、UIスレッドの巻き込みフリーズを根絶
+        // 1. 重い COM 操作（エンドポイント取得・プロパティ読み取り）を lock の外で先行実行し、他スレッドの巻き込みフリーズを根絶
         MMDevice? newDevice = null;
         string newId = "";
         string newName = "";
@@ -149,18 +180,25 @@ public static class AudioDeviceHelper
             newDevice = null;
         }
 
-        // 2. 短時間の参照差し替えのみを lock 内で実行
+        Interlocked.Exchange(ref _lastEndpointVerifyTicks, Environment.TickCount64);
+
+        MMDevice? oldDeviceToDispose = null;
+        AudioEndpointVolumeNotificationDelegate? oldHandler = null;
+        bool deviceChanged = false;
+        bool attachedNew = false;
+
+        // 2. 短時間の参照差し替えのみを lock 内で実行（重いI/OやDisposeはロック外へ逃がす）
         lock (_deviceLock)
         {
             try
             {
-                // 既存のデバイスが有効で同じIDの場合は再アタッチをスキップ
-                if (_currentDefaultDevice != null && !string.IsNullOrEmpty(newId) && _currentDefaultDevice.ID == newId)
+                // 強制再アタッチでない場合のみ、既存デバイスの再利用を許可
+                if (!forceReattach && _currentDefaultDevice != null && !string.IsNullOrEmpty(newId) && _currentDefaultDevice.ID == newId)
                 {
                     try
                     {
                         _ = _currentDefaultDevice.AudioEndpointVolume.MasterVolumeLevelScalar;
-                        newDevice?.Dispose();
+                        oldDeviceToDispose = newDevice;
                         if (!string.IsNullOrEmpty(newName)) _cachedDefaultDeviceName = newName;
                         return false;
                     }
@@ -170,108 +208,280 @@ public static class AudioDeviceHelper
                     }
                 }
 
-                if (_currentDefaultDevice != null)
-                {
-                    if (_volumeNotificationHandler != null)
-                    {
-                        try { _currentDefaultDevice.AudioEndpointVolume.OnVolumeNotification -= _volumeNotificationHandler; } catch { }
-                    }
-                    try { _currentDefaultDevice.Dispose(); } catch { }
-                    _currentDefaultDevice = null;
-                }
+                oldDeviceToDispose = _currentDefaultDevice;
+                oldHandler = _volumeNotificationHandler;
+                _currentDefaultDevice = null;
+                _volumeNotificationHandler = null;
 
-                bool deviceChanged = _lastDefaultDeviceId != newId;
+                deviceChanged = !string.Equals(_lastDefaultDeviceId, newId, StringComparison.OrdinalIgnoreCase);
                 _lastDefaultDeviceId = newId;
                 _currentDefaultDevice = newDevice;
-                if (!string.IsNullOrEmpty(newName)) _cachedDefaultDeviceName = newName;
+                _cachedDefaultDeviceName = newName;
 
                 if (_currentDefaultDevice != null)
                 {
-                    // デバイス切り替え時、一瞬 100% の爆音が出るのを防ぐため、音声を流す前に即座に保存音量を適用
-                    if (deviceChanged)
+                    var handler = new AudioEndpointVolumeNotificationDelegate((data) =>
                     {
-                        try
-                        {
-                            var svSettings = SanmiToys.Core.Services.SettingsService.Instance.GetModuleSettings<SanmiToys.Modules.SwiftVolume.Models.SwiftVolumeSettings>("SwiftVolume");
-                            if (svSettings != null)
-                            {
-                                string devName = newName;
-                                string effKey = GetEffectiveDeviceVolumeKey(devName);
-                                if (svSettings.DeviceMasterVolumes.TryGetValue(effKey, out float savedVol) ||
-                                    (svSettings.DeviceMasterVolumes.TryGetValue(devName, out savedVol) && savedVol < 0.99f))
-                                {
-                                    _currentDefaultDevice.AudioEndpointVolume.MasterVolumeLevelScalar = savedVol;
-                                }
-                                else if (devName.Contains("FxSound", StringComparison.OrdinalIgnoreCase))
-                                {
-                                    var (fxId, fxName) = GetFxSoundOutputDevice();
-                                    var fxVol = GetDeviceVolumeDirect(fxId, fxName);
-                                    if (fxVol.HasValue && fxVol.Value >= 0f)
-                                    {
-                                        _currentDefaultDevice.AudioEndpointVolume.MasterVolumeLevelScalar = fxVol.Value / 100f;
-                                    }
-                                }
-                            }
-                        }
-                        catch { }
-                    }
-
-                    _volumeNotificationHandler = (data) =>
-                    {
-                        MasterVolumeChanged?.Invoke(data.MasterVolume * 100f, data.Muted);
-                    };
-                    _currentDefaultDevice.AudioEndpointVolume.OnVolumeNotification += _volumeNotificationHandler;
+                        try { MasterVolumeChanged?.Invoke(data.MasterVolume * 100f, data.Muted); } catch { }
+                    });
+                    _volumeNotificationHandler = handler;
+                    _currentDefaultDevice.AudioEndpointVolume.OnVolumeNotification += handler;
+                    attachedNew = true;
                 }
-
-                return deviceChanged;
             }
             catch (Exception ex)
             {
                 _currentDefaultDevice = null;
+                _volumeNotificationHandler = null;
                 _lastDefaultDeviceId = "";
                 _cachedDefaultDeviceName = "";
                 SanmiToys.Core.Services.AppLogger.Warn("SwiftVolume", $"AttachToDefaultDevice warning: {ex.Message}");
-                return false;
+                deviceChanged = false;
             }
+        }
+
+        // 3. 古いCOMオブジェクトの解除・破棄はロック外で安全に実行
+        if (oldDeviceToDispose != null)
+        {
+            if (oldHandler != null)
+            {
+                try { oldDeviceToDispose.AudioEndpointVolume.OnVolumeNotification -= oldHandler; } catch { }
+            }
+            try { oldDeviceToDispose.Dispose(); } catch { }
+        }
+
+        // 4. デバイス切り替え時の保存音量適用もロック外で実行（ファイルI/Oや別MMDevice列挙でロックを塞がない）
+        if (attachedNew && deviceChanged && !string.IsNullOrEmpty(newName))
+        {
+            try
+            {
+                var svSettings = SanmiToys.Core.Services.SettingsService.Instance.GetModuleSettings<SanmiToys.Modules.SwiftVolume.Models.SwiftVolumeSettings>("SwiftVolume");
+                if (svSettings != null)
+                {
+                    string effKey = GetEffectiveDeviceVolumeKey(newName);
+                    float? targetScalar = null;
+                    if (svSettings.DeviceMasterVolumes.TryGetValue(effKey, out float savedVol) ||
+                        (svSettings.DeviceMasterVolumes.TryGetValue(newName, out savedVol) && savedVol < 0.99f))
+                    {
+                        targetScalar = Math.Clamp(savedVol, 0f, 1f);
+                    }
+                    else if (newName.Contains("FxSound", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var (fxId, fxName) = GetFxSoundOutputDevice();
+                        var fxVol = GetDeviceVolumeDirect(fxId, fxName);
+                        if (fxVol.HasValue && fxVol.Value >= 0f)
+                        {
+                            targetScalar = Math.Clamp(fxVol.Value / 100f, 0f, 1f);
+                        }
+                    }
+
+                    if (targetScalar.HasValue)
+                    {
+                        var currentDev = GetCurrentDeviceSnapshot();
+                        if (currentDev != null && string.Equals(currentDev.ID, newId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            currentDev.AudioEndpointVolume.MasterVolumeLevelScalar = targetScalar.Value;
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        return deviceChanged;
+    }
+
+    private static bool AttachToDefaultInputDevice(bool forceReattach = false)
+    {
+        MMDevice? newInput = null;
+        string newInputId = "";
+        try
+        {
+            newInput = GetDefaultInputDeviceInternal();
+            newInputId = newInput?.ID ?? "";
+        }
+        catch
+        {
+            newInput = null;
+        }
+
+        MMDevice? oldInputToDispose = null;
+        AudioEndpointVolumeNotificationDelegate? oldInputHandler = null;
+        bool changed = false;
+
+        lock (_deviceLock)
+        {
+            try
+            {
+                if (!forceReattach && _currentDefaultInputDevice != null && !string.IsNullOrEmpty(newInputId) && _currentDefaultInputDevice.ID == newInputId)
+                {
+                    try
+                    {
+                        _ = _currentDefaultInputDevice.AudioEndpointVolume.Mute;
+                        oldInputToDispose = newInput;
+                        return false;
+                    }
+                    catch { }
+                }
+
+                oldInputToDispose = _currentDefaultInputDevice;
+                oldInputHandler = _inputVolumeNotificationHandler;
+                _currentDefaultInputDevice = null;
+                _inputVolumeNotificationHandler = null;
+
+                changed = !string.Equals(_lastDefaultInputDeviceId, newInputId, StringComparison.OrdinalIgnoreCase);
+                _lastDefaultInputDeviceId = newInputId;
+                _currentDefaultInputDevice = newInput;
+
+                if (_currentDefaultInputDevice != null)
+                {
+                    var handler = new AudioEndpointVolumeNotificationDelegate(data =>
+                    {
+                        try { InputMuteChanged?.Invoke(data.Muted); } catch { }
+                    });
+                    _inputVolumeNotificationHandler = handler;
+                    _currentDefaultInputDevice.AudioEndpointVolume.OnVolumeNotification += handler;
+                }
+            }
+            catch
+            {
+                _currentDefaultInputDevice = null;
+                _inputVolumeNotificationHandler = null;
+                _lastDefaultInputDeviceId = "";
+                changed = false;
+            }
+        }
+
+        if (oldInputToDispose != null)
+        {
+            if (oldInputHandler != null)
+            {
+                try { oldInputToDispose.AudioEndpointVolume.OnVolumeNotification -= oldInputHandler; } catch { }
+            }
+            try { oldInputToDispose.Dispose(); } catch { }
+        }
+
+        return changed;
+    }
+
+    private static MMDevice? GetCurrentInputDeviceSnapshot()
+    {
+        lock (_deviceLock)
+        {
+            return _currentDefaultInputDevice;
+        }
+    }
+
+    private static MMDevice? GetCurrentDeviceSnapshot()
+    {
+        lock (_deviceLock)
+        {
+            return _currentDefaultDevice;
+        }
+    }
+
+    /// <summary>
+    /// 一定間隔以上検証されていない場合、現在のOS既定出力デバイスIDと一致しているか確認し、
+    /// ズレていれば自動的に再アタッチします（COM通知取りこぼし時の自己修復）。
+    /// </summary>
+    private static void EnsureDefaultDeviceFreshIfStale()
+    {
+        long now = Environment.TickCount64;
+        long last = Interlocked.Read(ref _lastEndpointVerifyTicks);
+        if (now - last < ENDPOINT_VERIFY_INTERVAL_MS && GetCurrentDeviceSnapshot() != null)
+        {
+            return;
+        }
+
+        Interlocked.Exchange(ref _lastEndpointVerifyTicks, now);
+
+        string liveId = GetDefaultOutputDeviceId();
+        string cachedId;
+        bool hasDevice;
+        lock (_deviceLock)
+        {
+            cachedId = _lastDefaultDeviceId;
+            hasDevice = _currentDefaultDevice != null;
+        }
+
+        if (!hasDevice || (!string.IsNullOrEmpty(liveId) && !string.Equals(liveId, cachedId, StringComparison.OrdinalIgnoreCase)))
+        {
+            AttachToDefaultDevice(forceReattach: true);
         }
     }
 
     public static void Reinitialize()
     {
+        MMDevice? oldDevice = null;
+        AudioEndpointVolumeNotificationDelegate? oldHandler = null;
+        MMDevice? oldInputDevice = null;
+        AudioEndpointVolumeNotificationDelegate? oldInputHandler = null;
+        MMDeviceEnumerator? oldEnumerator = null;
+
         lock (_deviceLock)
         {
-            if (_currentDefaultDevice != null)
-            {
-                if (_volumeNotificationHandler != null)
-                {
-                    try { _currentDefaultDevice.AudioEndpointVolume.OnVolumeNotification -= _volumeNotificationHandler; } catch { }
-                }
-                try { _currentDefaultDevice.Dispose(); } catch { }
-                _currentDefaultDevice = null;
-            }
+            oldDevice = _currentDefaultDevice;
+            oldHandler = _volumeNotificationHandler;
+            _currentDefaultDevice = null;
+            _volumeNotificationHandler = null;
             _lastDefaultDeviceId = "";
             _cachedDefaultDeviceName = "";
 
-            if (_notificationEnumerator != null)
-            {
-                try { _notificationEnumerator.UnregisterEndpointNotificationCallback(_notificationClient); } catch { }
-                try { _notificationEnumerator.Dispose(); } catch { }
-                _notificationEnumerator = null;
-            }
+            oldInputDevice = _currentDefaultInputDevice;
+            oldInputHandler = _inputVolumeNotificationHandler;
+            _currentDefaultInputDevice = null;
+            _inputVolumeNotificationHandler = null;
+            _lastDefaultInputDeviceId = "";
 
-            try
-            {
-                _notificationEnumerator = new MMDeviceEnumerator();
-                _notificationEnumerator.RegisterEndpointNotificationCallback(_notificationClient);
-            }
-            catch (Exception ex)
-            {
-                SanmiToys.Core.Services.AppLogger.Warn("SwiftVolume", $"Reinitialize enumerator failed: {ex.Message}");
-            }
+            oldEnumerator = _notificationEnumerator;
+            _notificationEnumerator = null;
         }
 
-        AttachToDefaultDevice();
-        DefaultDeviceChanged?.Invoke();
+        if (oldDevice != null)
+        {
+            if (oldHandler != null)
+            {
+                try { oldDevice.AudioEndpointVolume.OnVolumeNotification -= oldHandler; } catch { }
+            }
+            try { oldDevice.Dispose(); } catch { }
+        }
+
+        if (oldInputDevice != null)
+        {
+            if (oldInputHandler != null)
+            {
+                try { oldInputDevice.AudioEndpointVolume.OnVolumeNotification -= oldInputHandler; } catch { }
+            }
+            try { oldInputDevice.Dispose(); } catch { }
+        }
+
+        if (oldEnumerator != null)
+        {
+            try { oldEnumerator.UnregisterEndpointNotificationCallback(_notificationClient); } catch { }
+            try { oldEnumerator.Dispose(); } catch { }
+        }
+
+        MMDeviceEnumerator? newEnumerator = null;
+        try
+        {
+            newEnumerator = new MMDeviceEnumerator();
+            newEnumerator.RegisterEndpointNotificationCallback(_notificationClient);
+        }
+        catch (Exception ex)
+        {
+            SanmiToys.Core.Services.AppLogger.Warn("SwiftVolume", $"Reinitialize enumerator failed: {ex.Message}");
+            try { newEnumerator?.Dispose(); } catch { }
+            newEnumerator = null;
+        }
+
+        lock (_deviceLock)
+        {
+            _notificationEnumerator = newEnumerator;
+        }
+
+        AttachToDefaultDevice(forceReattach: true);
+        AttachToDefaultInputDevice(forceReattach: true);
+        try { DefaultDeviceChanged?.Invoke(); } catch { }
     }
 
     public static void RefreshNotificationBinding()
@@ -340,114 +550,212 @@ public static class AudioDeviceHelper
         }
     }
 
+    internal static bool IsVolumeApplied(float actualScalar, float expectedScalar, float tolerance = 0.025f)
+    {
+        return Math.Abs(actualScalar - expectedScalar) <= tolerance;
+    }
+
     public static float GetMasterVolume()
     {
+        EnsureDefaultDeviceFreshIfStale();
+
         for (int retry = 0; retry < 2; retry++)
         {
             try
             {
-                if (_currentDefaultDevice == null)
+                var dev = GetCurrentDeviceSnapshot();
+                if (dev == null)
                 {
-                    AttachToDefaultDevice();
+                    AttachToDefaultDevice(forceReattach: retry > 0);
+                    dev = GetCurrentDeviceSnapshot();
                 }
-                if (_currentDefaultDevice != null)
+                if (dev != null)
                 {
-                    return _currentDefaultDevice.AudioEndpointVolume.MasterVolumeLevelScalar * 100f;
+                    return dev.AudioEndpointVolume.MasterVolumeLevelScalar * 100f;
                 }
             }
             catch
             {
-                AttachToDefaultDevice();
+                AttachToDefaultDevice(forceReattach: true);
             }
         }
+
+        // 最終フォールバック: フレッシュな既定デバイスから直接取得
+        try
+        {
+            using var fresh = GetDefaultOutputDevice();
+            if (fresh != null)
+            {
+                return fresh.AudioEndpointVolume.MasterVolumeLevelScalar * 100f;
+            }
+        }
+        catch { }
+
         return 0f;
     }
 
     public static bool GetIsMuted()
     {
+        EnsureDefaultDeviceFreshIfStale();
+
         for (int retry = 0; retry < 2; retry++)
         {
             try
             {
-                if (_currentDefaultDevice == null)
+                var dev = GetCurrentDeviceSnapshot();
+                if (dev == null)
                 {
-                    AttachToDefaultDevice();
+                    AttachToDefaultDevice(forceReattach: retry > 0);
+                    dev = GetCurrentDeviceSnapshot();
                 }
-                if (_currentDefaultDevice != null)
+                if (dev != null)
                 {
-                    return _currentDefaultDevice.AudioEndpointVolume.Mute;
+                    return dev.AudioEndpointVolume.Mute;
                 }
             }
             catch
             {
-                AttachToDefaultDevice();
+                AttachToDefaultDevice(forceReattach: true);
             }
         }
+
+        try
+        {
+            using var fresh = GetDefaultOutputDevice();
+            if (fresh != null)
+            {
+                return fresh.AudioEndpointVolume.Mute;
+            }
+        }
+        catch { }
+
         return false;
     }
 
     public static float StepVolume(float deltaPercent)
     {
+        EnsureDefaultDeviceFreshIfStale();
+
         for (int retry = 0; retry < 2; retry++)
         {
             try
             {
-                if (_currentDefaultDevice == null)
+                var dev = GetCurrentDeviceSnapshot();
+                if (dev == null)
                 {
-                    AttachToDefaultDevice();
+                    AttachToDefaultDevice(forceReattach: true);
+                    dev = GetCurrentDeviceSnapshot();
                 }
 
-                var dev = _currentDefaultDevice;
                 if (dev != null)
                 {
                     float current = dev.AudioEndpointVolume.MasterVolumeLevelScalar * 100f;
                     float next = Math.Clamp(current + deltaPercent, 0f, 100f);
-                    dev.AudioEndpointVolume.MasterVolumeLevelScalar = next / 100f;
+                    float nextScalar = next / 100f;
+                    dev.AudioEndpointVolume.MasterVolumeLevelScalar = nextScalar;
 
                     if (next > 0 && dev.AudioEndpointVolume.Mute)
                     {
                         dev.AudioEndpointVolume.Mute = false;
                     }
 
-                    return next;
+                    // 古い/無効なCOMプロキシへのサイレント書き込み失敗を検知し、必要なら強制再アタッチしてリトライ
+                    float verified = dev.AudioEndpointVolume.MasterVolumeLevelScalar;
+                    if (!IsVolumeApplied(verified, nextScalar) && retry == 0)
+                    {
+                        AttachToDefaultDevice(forceReattach: true);
+                        continue;
+                    }
+
+                    return verified * 100f;
                 }
             }
             catch
             {
-                AttachToDefaultDevice();
+                AttachToDefaultDevice(forceReattach: true);
             }
         }
+
+        // 最終フォールバック: フレッシュな既定デバイスへ直接適用
+        try
+        {
+            using var fresh = GetDefaultOutputDevice();
+            if (fresh != null)
+            {
+                float current = fresh.AudioEndpointVolume.MasterVolumeLevelScalar * 100f;
+                float next = Math.Clamp(current + deltaPercent, 0f, 100f);
+                fresh.AudioEndpointVolume.MasterVolumeLevelScalar = next / 100f;
+                if (next > 0 && fresh.AudioEndpointVolume.Mute)
+                {
+                    fresh.AudioEndpointVolume.Mute = false;
+                }
+                return next;
+            }
+        }
+        catch { }
+
         return 0f;
     }
 
     public static void SetMasterVolume(float volumePercent)
     {
+        EnsureDefaultDeviceFreshIfStale();
+        float next = Math.Clamp(volumePercent, 0f, 100f);
+        float nextScalar = next / 100f;
+
         for (int retry = 0; retry < 2; retry++)
         {
             try
             {
-                if (_currentDefaultDevice == null)
+                var dev = GetCurrentDeviceSnapshot();
+                if (dev == null)
                 {
-                    AttachToDefaultDevice();
+                    AttachToDefaultDevice(forceReattach: true);
+                    dev = GetCurrentDeviceSnapshot();
                 }
 
-                var dev = _currentDefaultDevice;
                 if (dev != null)
                 {
-                    float next = Math.Clamp(volumePercent, 0f, 100f);
                     float current = dev.AudioEndpointVolume.MasterVolumeLevelScalar * 100f;
                     if (Math.Abs(current - next) > 0.1f)
                     {
-                        dev.AudioEndpointVolume.MasterVolumeLevelScalar = next / 100f;
+                        dev.AudioEndpointVolume.MasterVolumeLevelScalar = nextScalar;
+                    }
+                    if (next > 0 && dev.AudioEndpointVolume.Mute)
+                    {
+                        dev.AudioEndpointVolume.Mute = false;
+                    }
+
+                    // 反映確認（古いCOMプロキシに書いてしまった場合は強制再アタッチしてリトライ）
+                    float verified = dev.AudioEndpointVolume.MasterVolumeLevelScalar;
+                    if (!IsVolumeApplied(verified, nextScalar) && retry == 0)
+                    {
+                        AttachToDefaultDevice(forceReattach: true);
+                        continue;
                     }
                     return;
                 }
             }
             catch
             {
-                AttachToDefaultDevice();
+                AttachToDefaultDevice(forceReattach: true);
             }
         }
+
+        // 最終フォールバック: フレッシュな既定デバイスへ直接適用
+        try
+        {
+            using var fresh = GetDefaultOutputDevice();
+            if (fresh != null)
+            {
+                fresh.AudioEndpointVolume.MasterVolumeLevelScalar = nextScalar;
+                if (next > 0 && fresh.AudioEndpointVolume.Mute)
+                {
+                    fresh.AudioEndpointVolume.Mute = false;
+                }
+            }
+        }
+        catch { }
     }
 
     /// <summary>
@@ -514,31 +822,52 @@ public static class AudioDeviceHelper
 
     public static (float Volume, bool IsMuted) ToggleMute()
     {
+        EnsureDefaultDeviceFreshIfStale();
+
         for (int retry = 0; retry < 2; retry++)
         {
             try
             {
-                if (_currentDefaultDevice == null)
+                var dev = GetCurrentDeviceSnapshot();
+                if (dev == null)
                 {
-                    AttachToDefaultDevice();
+                    AttachToDefaultDevice(forceReattach: true);
+                    dev = GetCurrentDeviceSnapshot();
                 }
 
-                var dev = _currentDefaultDevice;
                 if (dev != null)
                 {
                     bool oldMuted = dev.AudioEndpointVolume.Mute;
                     bool newMuted = !oldMuted;
                     dev.AudioEndpointVolume.Mute = newMuted;
                     bool verifyMuted = dev.AudioEndpointVolume.Mute;
+                    if (verifyMuted != newMuted && retry == 0)
+                    {
+                        AttachToDefaultDevice(forceReattach: true);
+                        continue;
+                    }
                     float vol = dev.AudioEndpointVolume.MasterVolumeLevelScalar * 100f;
                     return (vol, verifyMuted);
                 }
             }
             catch
             {
-                AttachToDefaultDevice();
+                AttachToDefaultDevice(forceReattach: true);
             }
         }
+
+        try
+        {
+            using var fresh = GetDefaultOutputDevice();
+            if (fresh != null)
+            {
+                bool newMuted = !fresh.AudioEndpointVolume.Mute;
+                fresh.AudioEndpointVolume.Mute = newMuted;
+                return (fresh.AudioEndpointVolume.MasterVolumeLevelScalar * 100f, fresh.AudioEndpointVolume.Mute);
+            }
+        }
+        catch { }
+
         return (GetMasterVolume(), GetIsMuted());
     }
 
@@ -628,6 +957,28 @@ public static class AudioDeviceHelper
 
     public static bool GetIsInputMuted()
     {
+        // キャッシュ済み入力エンドポイントから直接参照し、毎秒の MMDeviceEnumerator COM 生成・破棄を排除
+        for (int retry = 0; retry < 2; retry++)
+        {
+            try
+            {
+                var dev = GetCurrentInputDeviceSnapshot();
+                if (dev == null)
+                {
+                    AttachToDefaultInputDevice(forceReattach: retry > 0);
+                    dev = GetCurrentInputDeviceSnapshot();
+                }
+                if (dev != null)
+                {
+                    return dev.AudioEndpointVolume.Mute;
+                }
+            }
+            catch
+            {
+                AttachToDefaultInputDevice(forceReattach: true);
+            }
+        }
+
         try
         {
             using var dev = GetDefaultInputDeviceInternal();

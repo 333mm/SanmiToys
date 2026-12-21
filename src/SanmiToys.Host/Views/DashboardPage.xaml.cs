@@ -137,8 +137,11 @@ public partial class DashboardPage : Page
         ModulesPanel.Children.Clear();
         _moduleEntries.Clear();
 
+        int cardIndex = 0;
         foreach (var module in _modules)
         {
+            int staggerDelayMs = cardIndex * 35;
+            cardIndex++;
             var visual = _moduleVisuals.TryGetValue(module.Id, out var v)
                 ? v
                 : new ModuleVisualInfo(SymbolRegular.AppGeneric24, Color.FromRgb(0x00, 0x78, 0xD4), "Dashboard_Category_Utility");
@@ -270,7 +273,7 @@ public partial class DashboardPage : Page
                 if (!_isUpdatingUi)
                 {
                     capturedModule.IsEnabled = true;
-                    UpdateModuleCardStatus(statusBadge, statusDot, statusText, true);
+                    UpdateModuleCardStatus(statusBadge, statusDot, statusText, true, animatePulse: true);
                     UpdateSummary();
                 }
             };
@@ -279,7 +282,7 @@ public partial class DashboardPage : Page
                 if (!_isUpdatingUi)
                 {
                     capturedModule.IsEnabled = false;
-                    UpdateModuleCardStatus(statusBadge, statusDot, statusText, false);
+                    UpdateModuleCardStatus(statusBadge, statusDot, statusText, false, animatePulse: false);
                     UpdateSummary();
                 }
             };
@@ -309,6 +312,10 @@ public partial class DashboardPage : Page
 
             card.Content = actionPanel;
 
+            // ホバー時のマイクロリフト＆アイコンプレートの弾性スケール
+            card.MouseEnter += (_, _) => SanmiToys.Core.Helpers.UiAnimationHelper.AnimateHoverLift(iconPlate, isHovered: true, liftY: -1.5, hoverScale: 1.07, durationMs: 170);
+            card.MouseLeave += (_, _) => SanmiToys.Core.Helpers.UiAnimationHelper.AnimateHoverLift(iconPlate, isHovered: false, liftY: -1.5, hoverScale: 1.07, durationMs: 160);
+
             // 初期ステータスバッジの描画
             UpdateModuleCardStatus(statusBadge, statusDot, statusText, module.IsEnabled);
 
@@ -318,30 +325,49 @@ public partial class DashboardPage : Page
             });
 
             ModulesPanel.Children.Add(card);
+            SanmiToys.Core.Helpers.UiAnimationHelper.AnimateEntrance(card, offsetY: 12, fromScale: 0.96, durationMs: 210, delayMs: staggerDelayMs);
         }
 
         UpdateSummary();
     }
 
-    private static void UpdateModuleCardStatus(Border badge, Ellipse dot, TextBlock text, bool isEnabled)
+    private static readonly SolidColorBrush ActiveBadgeBgBrush = CreateFrozenStatusBrush(Color.FromArgb(0x22, 0x10, 0xB9, 0x81));
+    private static readonly SolidColorBrush ActiveBadgeBorderBrush = CreateFrozenStatusBrush(Color.FromArgb(0x44, 0x10, 0xB9, 0x81));
+    private static readonly SolidColorBrush ActiveAccentBrush = CreateFrozenStatusBrush(Color.FromRgb(0x10, 0xB9, 0x81));
+    private static readonly SolidColorBrush StoppedBadgeBgBrush = CreateFrozenStatusBrush(Color.FromArgb(0x18, 0x8A, 0x8A, 0x8E));
+    private static readonly SolidColorBrush StoppedBadgeBorderBrush = CreateFrozenStatusBrush(Color.FromArgb(0x28, 0x8A, 0x8A, 0x8E));
+    private static readonly SolidColorBrush StoppedAccentBrush = CreateFrozenStatusBrush(Color.FromRgb(0x8A, 0x8A, 0x8E));
+
+    private static SolidColorBrush CreateFrozenStatusBrush(Color color)
     {
+        var b = new SolidColorBrush(color);
+        b.Freeze();
+        return b;
+    }
+
+    private static void UpdateModuleCardStatus(Border badge, Ellipse dot, TextBlock text, bool isEnabled, bool animatePulse = false)
+    {
+        badge.BorderThickness = new Thickness(1);
         if (isEnabled)
         {
-            badge.Background = new SolidColorBrush(Color.FromArgb(0x22, 0x10, 0xB9, 0x81));
-            badge.BorderBrush = new SolidColorBrush(Color.FromArgb(0x44, 0x10, 0xB9, 0x81));
-            badge.BorderThickness = new Thickness(1);
-            dot.Fill = new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81));
+            badge.Background = ActiveBadgeBgBrush;
+            badge.BorderBrush = ActiveBadgeBorderBrush;
+            dot.Fill = ActiveAccentBrush;
             text.Text = LocalizationService.Instance["Dashboard_Status_Active"];
-            text.Foreground = new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81));
+            text.Foreground = ActiveAccentBrush;
+            if (animatePulse)
+            {
+                SanmiToys.Core.Helpers.UiAnimationHelper.AnimatePop(badge, fromScale: 0.86, durationMs: 210);
+                SanmiToys.Core.Helpers.UiAnimationHelper.AnimatePop(dot, fromScale: 0.55, durationMs: 240);
+            }
         }
         else
         {
-            badge.Background = new SolidColorBrush(Color.FromArgb(0x18, 0x8A, 0x8A, 0x8E));
-            badge.BorderBrush = new SolidColorBrush(Color.FromArgb(0x28, 0x8A, 0x8A, 0x8E));
-            badge.BorderThickness = new Thickness(1);
-            dot.Fill = new SolidColorBrush(Color.FromRgb(0x8A, 0x8A, 0x8E));
+            badge.Background = StoppedBadgeBgBrush;
+            badge.BorderBrush = StoppedBadgeBorderBrush;
+            dot.Fill = StoppedAccentBrush;
             text.Text = LocalizationService.Instance["Dashboard_Status_Stopped"];
-            text.Foreground = new SolidColorBrush(Color.FromRgb(0x8A, 0x8A, 0x8E));
+            text.Foreground = StoppedAccentBrush;
         }
     }
 

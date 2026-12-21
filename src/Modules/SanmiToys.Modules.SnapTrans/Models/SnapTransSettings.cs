@@ -1,3 +1,5 @@
+using SanmiToys.Core.Services;
+
 namespace SanmiToys.Modules.SnapTrans.Models;
 
 public enum TranslationProviderType
@@ -12,7 +14,7 @@ public class SnapTransSettings
 {
     public bool IsEnabled { get; set; } = false;
     public TranslationProviderType Provider { get; set; } = TranslationProviderType.GoogleWeb;
-    public string TargetLanguage { get; set; } = "ja";
+    public string TargetLanguage { get; set; } = LocalizationService.SystemLanguageCode;
     public string OcrLanguage { get; set; } = "Auto";
     public string DeepLApiKey { get; set; } = "";
     public string GeminiApiKey { get; set; } = "";
@@ -34,7 +36,8 @@ public class SnapTransSettings
     public bool HotkeyWin { get; set; } = false;
     public string HotkeyKey { get; set; } = "T";
 
-    // テキストドラッグ選択ミニポップアップ設定
+    // テキストドラッグ/ダブルクリック選択ミニポップアップ設定
     public bool EnableSelectionToolbar { get; set; } = true;
     public string SelectionToolbarModifier { get; set; } = "Alt"; // "Alt", "Shift", "Ctrl", "None"
+    public bool EnableDoubleClickSelection { get; set; } = true;
 }

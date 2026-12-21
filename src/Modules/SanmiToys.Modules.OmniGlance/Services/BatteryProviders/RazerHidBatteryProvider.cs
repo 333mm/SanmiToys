@@ -14,6 +14,8 @@ public class RazerHidBatteryProvider : IBatteryProvider
 {
     private const ushort RAZER_VID = 0x1532;
     private const string PROP_BATTERY_PERCENTAGE = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2";
+    private const long SynapseMissingBackoffMs = 5 * 60 * 1000;
+    private long _synapseSkipUntilTicks;
 
     public string ProviderName => "RazerHid";
 
@@ -67,88 +69,101 @@ public class RazerHidBatteryProvider : IBatteryProvider
         var result = new List<DeviceBatteryInfo>();
         var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        // 共有 HID スナップショットを 1 回だけ参照し、Razer デバイスが存在しない場合は重いネイティブ HID クエリを丸ごとスキップ
+        IReadOnlyList<DeviceInformation> allHidDevices;
+        try
+        {
+            allHidDevices = await SharedHidSnapshot.GetHidDevicesAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            allHidDevices = Array.Empty<DeviceInformation>();
+        }
+
+        var razerHidDevices = new List<DeviceInformation>();
+        foreach (var dev in allHidDevices)
+        {
+            if (dev.Id.Contains("VID_1532", StringComparison.OrdinalIgnoreCase)
+                || dev.Id.Contains("RAZER", StringComparison.OrdinalIgnoreCase))
+            {
+                razerHidDevices.Add(dev);
+            }
+        }
+
         // 1. ネイティブ HID 直接クエリ (OpenRazer 互換 Razer レポートプロトコル)
-        try
-        {
-            var hidDevices = await QueryRazerNativeHidAsync(settings);
-            foreach (var d in hidDevices)
-            {
-                if (seenNames.Add(d.Name))
-                {
-                    result.Add(d);
-                }
-            }
-        }
-        catch { }
-
-        // 2. Windows DeviceInformation の PnP プロパティバッグからのクエリ
-        try
-        {
-            string[] requestedProperties = new[]
-            {
-                PROP_BATTERY_PERCENTAGE,
-                "System.ItemNameDisplay",
-                "System.Devices.Aep.IsConnected"
-            };
-
-            string aqsFilter = "System.Devices.InterfaceClassGuid:=\"{4D1E55B2-F16F-11CF-88CB-001111000030}\"";
-            var devices = await DeviceInformation.FindAllAsync(aqsFilter, requestedProperties).AsTask();
-
-            foreach (var dev in devices)
-            {
-                try
-                {
-                    string idUpper = dev.Id.ToUpperInvariant();
-                    if (!idUpper.Contains("VID_1532") && !idUpper.Contains("RAZER"))
-                    {
-                        continue;
-                    }
-
-                    if (dev.Properties.TryGetValue(PROP_BATTERY_PERCENTAGE, out var batVal) && batVal != null)
-                    {
-                        int level = -1;
-                        if (batVal is byte b) level = b;
-                        else if (batVal is int i) level = i;
-                        else if (int.TryParse(batVal.ToString(), out int parsed)) level = parsed;
-
-                        if (level >= 0 && level <= 100)
-                        {
-                            string name = dev.Name;
-                            if (string.IsNullOrWhiteSpace(name) && dev.Properties.TryGetValue("System.ItemNameDisplay", out var dispName) && dispName != null)
-                            {
-                                name = dispName.ToString() ?? "Razer Device";
-                            }
-                            if (string.IsNullOrWhiteSpace(name)) name = "Razer Wireless Device";
-
-                            if (seenNames.Add(name))
-                            {
-                                var cat = GuessCategory(name);
-                                result.Add(new DeviceBatteryInfo
-                                {
-                                    Id = $"RAZER_{dev.Id}",
-                                    Name = name,
-                                    Category = cat,
-                                    BatteryLevel = level,
-                                    IsCharging = false,
-                                    IsConnected = true,
-                                    IsLowBattery = level <= settings.LowBatteryThreshold && level > settings.CriticalBatteryThreshold,
-                                    IsCriticalBattery = level <= settings.CriticalBatteryThreshold
-                                });
-                            }
-                        }
-                    }
-                }
-                catch { }
-            }
-        }
-        catch { }
-
-        // 3. Razer Synapse 3 / Synapse 4 ローカルログ/キャッシュからのフォールバック検出
-        if (result.Count == 0)
+        if (razerHidDevices.Count > 0)
         {
             try
             {
-                var synDevice = await QuerySynapseLogsAsync(settings);
+                var hidDevices = await QueryRazerNativeHidAsync(settings, razerHidDevices).ConfigureAwait(false);
+                foreach (var d in hidDevices)
+                {
+                    if (seenNames.Add(d.Name))
+                    {
+                        result.Add(d);
+                    }
+                }
+            }
+            catch { }
+
+            // 2. 共有 HID スナップショットの PnP プロパティバッグからのフォールバック
+            try
+            {
+                foreach (var dev in razerHidDevices)
+                {
+                    try
+                    {
+                        if (dev.Properties.TryGetValue(PROP_BATTERY_PERCENTAGE, out var batVal) && batVal != null)
+                        {
+                            int level = -1;
+                            if (batVal is byte b) level = b;
+                            else if (batVal is int i) level = i;
+                            else if (int.TryParse(batVal.ToString(), out int parsed)) level = parsed;
+
+                            if (level >= 0 && level <= 100)
+                            {
+                                string name = dev.Name;
+                                if (string.IsNullOrWhiteSpace(name) && dev.Properties.TryGetValue("System.ItemNameDisplay", out var dispName) && dispName != null)
+                                {
+                                    name = dispName.ToString() ?? "Razer Device";
+                                }
+                                if (string.IsNullOrWhiteSpace(name)) name = "Razer Wireless Device";
+
+                                if (seenNames.Add(name))
+                                {
+                                    var cat = GuessCategory(name);
+                                    result.Add(new DeviceBatteryInfo
+                                    {
+                                        Id = $"RAZER_{dev.Id}",
+                                        Name = name,
+                                        Category = cat,
+                                        BatteryLevel = level,
+                                        IsCharging = false,
+                                        IsConnected = true,
+                                        IsLowBattery = level <= settings.LowBatteryThreshold && level > settings.CriticalBatteryThreshold,
+                                        IsCriticalBattery = level <= settings.CriticalBatteryThreshold
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
+        // 3. Razer Synapse 3 / Synapse 4 ローカルログからのフォールバック（未導入環境では 5 分間バックオフ）
+        long nowTicks = Environment.TickCount64;
+        if (result.Count == 0 && (razerHidDevices.Count > 0 || nowTicks >= System.Threading.Interlocked.Read(ref _synapseSkipUntilTicks)))
+        {
+            try
+            {
+                var (foundDir, synDevice) = await QuerySynapseLogsAsync(settings).ConfigureAwait(false);
+                if (!foundDir)
+                {
+                    System.Threading.Interlocked.Exchange(ref _synapseSkipUntilTicks, nowTicks + SynapseMissingBackoffMs);
+                }
                 if (synDevice != null && seenNames.Add(synDevice.Name))
                 {
                     result.Add(synDevice);
@@ -160,7 +175,7 @@ public class RazerHidBatteryProvider : IBatteryProvider
         return result;
     }
 
-    private static async Task<List<DeviceBatteryInfo>> QueryRazerNativeHidAsync(OmniGlanceSettings settings)
+    private static async Task<List<DeviceBatteryInfo>> QueryRazerNativeHidAsync(OmniGlanceSettings settings, IReadOnlyList<DeviceInformation> razerDevices)
     {
         var list = new List<DeviceBatteryInfo>();
 
@@ -168,10 +183,7 @@ public class RazerHidBatteryProvider : IBatteryProvider
         {
             try
             {
-                string aqsFilter = "System.Devices.InterfaceClassGuid:=\"{4D1E55B2-F16F-11CF-88CB-001111000030}\"";
-                var devs = DeviceInformation.FindAllAsync(aqsFilter).AsTask().GetAwaiter().GetResult();
-
-                foreach (var di in devs)
+                foreach (var di in razerDevices)
                 {
                     if (!di.Id.Contains("VID_1532", StringComparison.OrdinalIgnoreCase)) continue;
 
@@ -314,8 +326,9 @@ public class RazerHidBatteryProvider : IBatteryProvider
         return report;
     }
 
-    private static async Task<DeviceBatteryInfo?> QuerySynapseLogsAsync(OmniGlanceSettings settings)
+    private static async Task<(bool FoundAnyDir, DeviceBatteryInfo? Device)> QuerySynapseLogsAsync(OmniGlanceSettings settings)
     {
+        bool foundAnyDir = false;
         string[] searchDirs = new[]
         {
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Razer", "Synapse3", "Log"),
@@ -327,6 +340,7 @@ public class RazerHidBatteryProvider : IBatteryProvider
         foreach (var synPath in searchDirs)
         {
             if (!Directory.Exists(synPath)) continue;
+            foundAnyDir = true;
 
             var logFiles = Directory.GetFiles(synPath, "*device*.log")
                 .Concat(Directory.GetFiles(synPath, "*battery*.log"))
@@ -351,7 +365,7 @@ public class RazerHidBatteryProvider : IBatteryProvider
                                 string numStr = line.Substring(numStart + 1, pctIdx - numStart - 1).Trim();
                                 if (int.TryParse(numStr, out int pct) && pct >= 0 && pct <= 100)
                                 {
-                                    return new DeviceBatteryInfo
+                                    return (true, new DeviceBatteryInfo
                                     {
                                         Id = "RAZER_SYNAPSE_ACTIVE",
                                         Name = "Razer Wireless Mouse",
@@ -361,7 +375,7 @@ public class RazerHidBatteryProvider : IBatteryProvider
                                         IsConnected = true,
                                         IsLowBattery = pct <= settings.LowBatteryThreshold && pct > settings.CriticalBatteryThreshold,
                                         IsCriticalBattery = pct <= settings.CriticalBatteryThreshold
-                                    };
+                                    });
                                 }
                             }
                         }
@@ -371,7 +385,7 @@ public class RazerHidBatteryProvider : IBatteryProvider
             }
         }
 
-        return null;
+        return (foundAnyDir, null);
     }
 
     private static DeviceCategory GuessCategory(string name)

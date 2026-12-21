@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using SanmiToys.Core.Helpers;
+using SanmiToys.Core.Services;
 using SanmiToys.Modules.SwiftVolume.Models;
 
 namespace SanmiToys.Modules.SwiftVolume.Core;
@@ -14,13 +16,10 @@ public class GlobalVolumeWheelEngine : IDisposable
 {
     private readonly Func<SwiftVolumeSettings> _settingsAccessor;
     private readonly Action<float, bool> _onVolumeChanged;
-    private IntPtr _hookId = IntPtr.Zero;
-    private LowLevelMouseProc? _proc;
+    private readonly GlobalMouseHookHandler _mouseHandler;
+    private bool _isRunning;
 
-    public const int WH_MOUSE_LL = 14;
-    public const int WM_MOUSEWHEEL = 0x020A;
-
-    public delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
+    public bool IsRunning => _isRunning;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct POINT
@@ -29,28 +28,7 @@ public class GlobalVolumeWheelEngine : IDisposable
         public int y;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    public struct MSLLHOOKSTRUCT
-    {
-        public POINT pt;
-        public uint mouseData;
-        public uint flags;
-        public uint time;
-        public IntPtr dwExtraInfo;
-    }
 
-    [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    public static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
-
-    [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool UnhookWindowsHookEx(IntPtr hhk);
-
-    [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    public static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    public static extern IntPtr GetModuleHandle(string? lpModuleName);
 
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
     public static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
@@ -87,43 +65,40 @@ public class GlobalVolumeWheelEngine : IDisposable
         _settingsAccessor = settingsAccessor;
         _onVolumeChanged = onVolumeChanged;
         _isCursorOnSpeakerIcon = isCursorOnSpeakerIcon;
+        _mouseHandler = OnMouseHookEvent;
     }
 
     public void Start()
     {
-        if (_hookId != IntPtr.Zero) return;
-        _proc = HookCallback;
-        using var curProcess = Process.GetCurrentProcess();
-        using var curModule = curProcess.MainModule;
-        var hModule = curModule != null ? GetModuleHandle(curModule.ModuleName) : IntPtr.Zero;
-        _hookId = SetWindowsHookEx(WH_MOUSE_LL, _proc, hModule, 0);
+        if (_isRunning) return;
+        _isRunning = true;
+        GlobalMouseHookService.Instance.RegisterHandler(_mouseHandler);
     }
 
     public void Stop()
     {
-        if (_hookId != IntPtr.Zero)
+        if (_isRunning)
         {
-            UnhookWindowsHookEx(_hookId);
-            _hookId = IntPtr.Zero;
-            _proc = null;
+            GlobalMouseHookService.Instance.UnregisterHandler(_mouseHandler);
+            _isRunning = false;
         }
     }
 
-    private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    private bool OnMouseHookEvent(int msg, NativeMethods.POINT pt, uint mouseData)
     {
-        if (nCode >= 0 && wParam.ToInt32() == WM_MOUSEWHEEL)
+        if (msg == NativeMethods.WM_MOUSEWHEEL)
         {
             var settings = _settingsAccessor();
             if (settings.IsEnabled && settings.EnableTaskbarVolumeWheel)
             {
-                var hookStruct = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+                var point = new POINT { x = pt.X, y = pt.Y };
                 bool matches = settings.TaskbarWheelTrayIconOnly
-                    ? (_isCursorOnSpeakerIcon != null ? _isCursorOnSpeakerIcon(hookStruct.pt) : IsCursorOnTrayOnlyArea(hookStruct.pt))
-                    : IsCursorOnTaskbarArea(hookStruct.pt);
+                    ? (_isCursorOnSpeakerIcon != null ? _isCursorOnSpeakerIcon(point) : IsCursorOnTrayOnlyArea(point))
+                    : IsCursorOnTaskbarArea(point);
 
                 if (matches)
                 {
-                    short wheelDelta = (short)((hookStruct.mouseData >> 16) & 0xFFFF);
+                    short wheelDelta = (short)((mouseData >> 16) & 0xFFFF);
                     float delta = wheelDelta > 0 ? 1.0f : -1.0f; // 1% ずつ調整
 
                     // 低レベルフック内での同期的COM/UI呼び出しによるフリーズ・ハングを防止するため、
@@ -139,12 +114,12 @@ public class GlobalVolumeWheelEngine : IDisposable
                         catch { }
                     });
 
-                    return new IntPtr(1); // トレイ上のスクロールイベントを消費
+                    return true; // トレイ上のスクロールイベントを消費（後続への通知を停止）
                 }
             }
         }
 
-        return CallNextHookEx(_hookId, nCode, wParam, lParam);
+        return false;
     }
 
     /// <summary>

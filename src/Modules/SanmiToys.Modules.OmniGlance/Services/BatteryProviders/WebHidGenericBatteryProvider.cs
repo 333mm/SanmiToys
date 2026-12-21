@@ -177,6 +177,25 @@ public class WebHidGenericBatteryProvider : IBatteryProvider
         { (0x1D57, 0xFA61), "Attack Shark X3" },
     };
 
+    // 同一ハードウェアの有線/無線PIDの関連付け定義
+    private static readonly (ushort Vid, ushort[] WiredPids, ushort[] WirelessPids, string ModelName)[] DeviceFamilies = new[]
+    {
+        ( (ushort)0x1915, new ushort[] { 0xAC11, 0xAC12, 0xAC13 }, new ushort[] { 0xAC1C, 0xAC8C, 0xAC0B }, "Sprime PM1" ),
+        ( (ushort)0x1915, new ushort[] { 0xAE11 }, new ushort[] { 0xAE1C }, "Ninjutso Sora V2" ),
+        ( (ushort)0x373B, new ushort[] { 0x102E }, new ushort[] { 0x1031 }, "ATK F1 Ultimate" ),
+        ( (ushort)0x373B, new ushort[] { 0x11B6 }, new ushort[] { 0x11D9 }, "ATK A9 Ultimate" ),
+        ( (ushort)0x373B, new ushort[] { 0x103F }, new ushort[] { 0x104D }, "VXE MAD R" ),
+        ( (ushort)0x373B, new ushort[] { 0x104C }, new ushort[] { 0x1040 }, "VXE MAD R Major Plus" ),
+        ( (ushort)0x3554, new ushort[] { 0xF58C }, new ushort[] { 0xF58A }, "VXE R1 Pro Max" ),
+        ( (ushort)0x3554, new ushort[] { 0xF58F }, new ushort[] { 0xF58E }, "VXE R1 SE+" ),
+        ( (ushort)0x3554, new ushort[] { 0xF502 }, new ushort[] { 0xF503 }, "VGN F1 Pro" ),
+        ( (ushort)0x3554, new ushort[] { 0xFB3D }, new ushort[] { 0xFB3E }, "VGN F2 Pro Max" ),
+        ( (ushort)0x3554, new ushort[] { 0xF526 }, new ushort[] { 0xF524 }, "Zaopin Z2 Mini" ),
+        ( (ushort)0x3554, new ushort[] { 0xF5F6 }, new ushort[] { 0xF5F7 }, "Scyrox V8" ),
+        ( (ushort)0x260D, new ushort[] { 0x1193 }, new ushort[] { 0x1175 }, "Dareu A950 Air" ),
+        ( (ushort)0x33E4, new ushort[] { 0x4719 }, new ushort[] { 0x3854 }, "G-Wolves Lycan" ),
+    };
+
     // 直近のバッテリー残量キャッシュ (VID/PID -> (Battery, IsCharging))
     private static readonly Dictionary<uint, (int Battery, bool IsCharging)> _batteryCache = new();
 
@@ -351,17 +370,18 @@ public class WebHidGenericBatteryProvider : IBatteryProvider
                                     setBuf[7] = 22; // 0x16
                                     if (HidD_SetFeature(hDev, setBuf, setBuf.Length))
                                     {
-                                        System.Threading.Thread.Sleep(80);
+                                        System.Threading.Thread.Sleep(90);
                                         byte[] linkBuf = new byte[setBuf.Length];
                                         linkBuf[0] = 5;
                                         HidD_GetFeature(hDev, linkBuf, linkBuf.Length);
-                                        System.Threading.Thread.Sleep(40);
+                                        System.Threading.Thread.Sleep(50);
                                     }
                                 }
                                 catch { }
                             }
 
                             byte[] candidateReportIds = new byte[] { 5, 6 };
+                            // 公式Webドライバ仕様ではプロファイル0 (バイト7=0) を第一優先で送信
                             byte[] profileBytes = new byte[] { 0, 22 };
 
                             foreach (byte rid in candidateReportIds)
@@ -378,42 +398,15 @@ public class WebHidGenericBatteryProvider : IBatteryProvider
 
                                         if (HidD_SetFeature(hDev, setBuf, setBuf.Length))
                                         {
-                                            System.Threading.Thread.Sleep(120);
+                                            System.Threading.Thread.Sleep(100);
                                             byte[] getBuf = new byte[setBuf.Length];
                                             getBuf[0] = rid;
                                             if (HidD_GetFeature(hDev, getBuf, getBuf.Length))
                                             {
-                                                int b9 = getBuf[9];
-                                                int b10 = getBuf[10];
-                                                int b11 = getBuf[11];
-                                                int b12 = getBuf[12];
-
-                                                int detectedBat = -1;
-                                                bool detectedCharging = false;
-
-                                                // 1. オフセット9が残量の場合 (Sprime公式仕様)
-                                                if (b9 > 0 && b9 <= 100)
+                                                if (TryParseNordicBatteryResponse(getBuf, out int detBat, out bool detChg, out _))
                                                 {
-                                                    detectedBat = b11 == 1 ? 100 : b9;
-                                                    detectedCharging = b10 == 1;
-                                                }
-                                                // 2. オフセット10が残量の場合 (別リビジョン等)
-                                                else if (b10 > 0 && b10 <= 100)
-                                                {
-                                                    detectedBat = b10;
-                                                    detectedCharging = b11 == 1;
-                                                }
-                                                // 3. マウス接続中(online=1)だが残量0が返ってきた場合
-                                                else if (b12 == 1 && b9 == 0 && b10 == 0)
-                                                {
-                                                    detectedBat = 0;
-                                                    detectedCharging = false;
-                                                }
-
-                                                if (detectedBat >= 0)
-                                                {
-                                                    batteryLevel = detectedBat;
-                                                    isCharging = detectedCharging;
+                                                    batteryLevel = detBat;
+                                                    isCharging = detChg;
                                                     break;
                                                 }
                                             }
@@ -522,6 +515,7 @@ public class WebHidGenericBatteryProvider : IBatteryProvider
                         if (batteryLevel > 0)
                         {
                             _batteryCache[vidPidKey] = (batteryLevel, isCharging);
+                            SyncRelatedCaches(vid, pid, batteryLevel, isCharging);
                         }
                         else if (batteryLevel <= 0 && _batteryCache.TryGetValue(vidPidKey, out var cached))
                         {
@@ -572,7 +566,7 @@ public class WebHidGenericBatteryProvider : IBatteryProvider
             SetupDiDestroyDeviceInfoList(hDevInfo);
         }
 
-        return list;
+        return ConsolidateDevices(list);
     }
 
     private static string ResolveDeviceName(IntPtr hDev, ushort vid, ushort pid)
@@ -647,16 +641,7 @@ public class WebHidGenericBatteryProvider : IBatteryProvider
 
         try
         {
-            string[] requestedProperties = new[]
-            {
-                PROP_BATTERY_PERCENTAGE,
-                "System.ItemNameDisplay",
-                "System.Devices.Aep.IsConnected",
-                "System.Devices.DeviceManufacturer"
-            };
-
-            string aqsFilter = "System.Devices.InterfaceClassGuid:=\"{4D1E55B2-F16F-11CF-88CB-001111000030}\"";
-            var devices = await DeviceInformation.FindAllAsync(aqsFilter, requestedProperties).AsTask();
+            var devices = await SharedHidSnapshot.GetHidDevicesAsync().ConfigureAwait(false);
 
             foreach (var dev in devices)
             {
@@ -762,5 +747,171 @@ public class WebHidGenericBatteryProvider : IBatteryProvider
 
         // デフォルトはマウス（Sprime, Ninjutso, Lamzu, Pulsar, ATK, VXE, SteelSeries, Corsair等のマウス）
         return DeviceCategory.Mouse;
+    }
+
+    /// <summary>
+    /// Sprime PM1 や Ninjutso Sora 等の Nordic MCU 由来の Report ID 5/6 レポートバッファを解析し、
+    /// バッテリー残量、充電フラグ、オンラインフラグを判定します。
+    /// </summary>
+    /// <param name="getBuf">HidD_GetFeature で取得したバイト列</param>
+    /// <param name="batteryLevel">解析されたバッテリー残量 (0〜100)</param>
+    /// <param name="isCharging">充電中フラグ</param>
+    /// <param name="isOnline">オンライン接続フラグ</param>
+    /// <returns>有効なステータスが解析できた場合 true</returns>
+    public static bool TryParseNordicBatteryResponse(
+        byte[] getBuf,
+        out int batteryLevel,
+        out bool isCharging,
+        out bool isOnline)
+    {
+        batteryLevel = -1;
+        isCharging = false;
+        isOnline = false;
+
+        if (getBuf == null || getBuf.Length < 12)
+        {
+            return false;
+        }
+
+        int b9 = getBuf[9];
+        int b10 = getBuf[10];
+        int b11 = getBuf.Length > 11 ? getBuf[11] : 0;
+        int b12 = getBuf.Length > 12 ? getBuf[12] : 0;
+        int b13 = getBuf.Length > 13 ? getBuf[13] : 0;
+
+        // ケース 1: Sprime公式 WebHID仕様 (Win32 getBuf[10] が残量、getBuf[11] が充電フラグ、getBuf[12] がフル充電フラグ)
+        // b10 に 2〜100 の残量値が入っており、b11 が 0 または 1 (充電フラグ) の場合
+        if (b10 > 1 && b10 <= 100 && (b11 == 0 || b11 == 1))
+        {
+            batteryLevel = b12 == 1 ? 100 : b10;
+            isCharging = b11 == 1 || (b12 == 1 && batteryLevel >= 100);
+            isOnline = b13 == 1 || b12 == 1 || b11 == 1 || b10 > 0;
+            return true;
+        }
+
+        // ケース 2: レガシー/別リビジョン仕様 (Win32 getBuf[9] が残量、getBuf[10] が充電フラグ、getBuf[11] がフル充電フラグ)
+        // b9 に 2〜100 の残量値が入っており、b10 が 0 または 1 (充電フラグ) の場合
+        if (b9 > 1 && b9 <= 100 && (b10 == 0 || b10 == 1))
+        {
+            batteryLevel = b11 == 1 ? 100 : b9;
+            isCharging = b10 == 1 || (b11 == 1 && batteryLevel >= 100);
+            isOnline = b12 == 1 || b11 == 1 || b10 == 1 || b9 > 0;
+            return true;
+        }
+
+        // ケース 3: 残量 1% の境界値ケース
+        if (b10 == 1 && b9 == 0)
+        {
+            batteryLevel = b12 == 1 ? 100 : 1;
+            isCharging = b11 == 1;
+            isOnline = true;
+            return true;
+        }
+        if (b9 == 1 && (b10 == 0 || b10 == 1) && b11 == 0)
+        {
+            batteryLevel = 1;
+            isCharging = b10 == 1;
+            isOnline = true;
+            return true;
+        }
+
+        // ケース 4: マウス接続中だが残量 0 のケース
+        if ((b12 == 1 || b13 == 1) && b9 == 0 && b10 == 0)
+        {
+            batteryLevel = 0;
+            isCharging = false;
+            isOnline = true;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 同一ハードウェアファミリ（例: Sprime PM1 の有線接続と無線ドングル）の間でバッテリー残量キャッシュを同期します。
+    /// </summary>
+    private static void SyncRelatedCaches(ushort vid, ushort pid, int batteryLevel, bool isCharging)
+    {
+        foreach (var fam in DeviceFamilies)
+        {
+            if (fam.Vid == vid && (fam.WiredPids.Contains(pid) || fam.WirelessPids.Contains(pid)))
+            {
+                foreach (var wPid in fam.WiredPids)
+                {
+                    uint k = ((uint)vid << 16) | wPid;
+                    _batteryCache[k] = (batteryLevel, isCharging);
+                }
+                foreach (var wlPid in fam.WirelessPids)
+                {
+                    uint k = ((uint)vid << 16) | wlPid;
+                    _batteryCache[k] = (batteryLevel, isCharging);
+                }
+                break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 同一デバイスファミリ（例: Sprime PM1 の有線接続と無線ドングル）が同時に検出された場合、
+    /// 有線接続（充電中・最新残量）を優先して 1 つのデバイス情報に統合します。
+    /// </summary>
+    public static List<DeviceBatteryInfo> ConsolidateDevices(List<DeviceBatteryInfo> list)
+    {
+        if (list == null || list.Count <= 1) return list ?? new List<DeviceBatteryInfo>();
+
+        var result = new List<DeviceBatteryInfo>();
+        var groupedByName = list.GroupBy(d => d.Name, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var group in groupedByName)
+        {
+            var items = group.ToList();
+            if (items.Count == 1)
+            {
+                result.Add(items[0]);
+                continue;
+            }
+
+            // 同一モデル名で複数検出された場合:
+            // 1. 充電中 (IsCharging == true) のデバイスがあれば最優先
+            var chargingDev = items.FirstOrDefault(d => d.IsCharging);
+            if (chargingDev != null)
+            {
+                result.Add(chargingDev);
+                continue;
+            }
+
+            // 2. 有線PIDを持つデバイスがあれば優先
+            var wiredDev = items.FirstOrDefault(d => IsWiredDevice(d.Id));
+            if (wiredDev != null)
+            {
+                result.Add(wiredDev);
+                continue;
+            }
+
+            // 3. バッテリー残量を取得できているデバイスを優先
+            var validBatDev = items.FirstOrDefault(d => d.BatteryLevel > 0);
+            if (validBatDev != null)
+            {
+                result.Add(validBatDev);
+                continue;
+            }
+
+            result.Add(items[0]);
+        }
+
+        return result;
+    }
+
+    private static bool IsWiredDevice(string id)
+    {
+        foreach (var fam in DeviceFamilies)
+        {
+            foreach (var wPid in fam.WiredPids)
+            {
+                string target = $"{fam.Vid:X4}_{wPid:X4}".ToLowerInvariant();
+                if (id.ToLowerInvariant().Contains(target)) return true;
+            }
+        }
+        return false;
     }
 }

@@ -29,7 +29,61 @@ public class BluetoothGattBatteryProvider : IBatteryProvider, IDisposable
 
     public BluetoothGattBatteryProvider()
     {
-        InitializeWatchers();
+        // ウォッチャーは BatteryMonitorService.Start() 時のみ起動し、未稼働時の常駐スレッド・ハンドルを削減
+    }
+
+    public void StartWatching()
+    {
+        lock (_lock)
+        {
+            if (_isDisposed || _aepWatcher != null || _batWatcher != null) return;
+            InitializeWatchers();
+        }
+    }
+
+    public void StopWatching()
+    {
+        lock (_lock)
+        {
+            StopWatchersCore();
+        }
+    }
+
+    private void StopWatchersCore()
+    {
+        try
+        {
+            if (_aepWatcher != null)
+            {
+                _aepWatcher.Added -= OnDeviceWatcherEvent;
+                _aepWatcher.Updated -= OnDeviceWatcherEvent;
+                _aepWatcher.Removed -= OnDeviceWatcherEvent;
+                if (_aepWatcher.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted)
+                {
+                    _aepWatcher.Stop();
+                }
+                _aepWatcher = null;
+            }
+        }
+        catch { }
+
+        try
+        {
+            if (_batWatcher != null)
+            {
+                _batWatcher.Added -= OnDeviceWatcherEvent;
+                _batWatcher.Updated -= OnDeviceWatcherEvent;
+                _batWatcher.Removed -= OnDeviceWatcherEvent;
+                if (_batWatcher.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted)
+                {
+                    _batWatcher.Stop();
+                }
+                _batWatcher = null;
+            }
+        }
+        catch { }
+
+        _debounceTimer?.Change(Timeout.Infinite, Timeout.Infinite);
     }
 
     private void InitializeWatchers()
@@ -64,14 +118,20 @@ public class BluetoothGattBatteryProvider : IBatteryProvider, IDisposable
         lock (_lock)
         {
             if (_isDisposed) return;
-            _debounceTimer?.Dispose();
-            _debounceTimer = new System.Threading.Timer(_ =>
+            if (_debounceTimer == null)
             {
-                if (!_isDisposed)
+                _debounceTimer = new System.Threading.Timer(_ =>
                 {
-                    DevicesChanged?.Invoke();
-                }
-            }, null, 350, Timeout.Infinite);
+                    if (!_isDisposed)
+                    {
+                        DevicesChanged?.Invoke();
+                    }
+                }, null, 350, Timeout.Infinite);
+            }
+            else
+            {
+                _debounceTimer.Change(350, Timeout.Infinite);
+            }
         }
     }
 
@@ -154,6 +214,12 @@ public class BluetoothGattBatteryProvider : IBatteryProvider, IDisposable
                         continue;
                     }
 
+                    // 未接続のペアリング済み BLE デバイスへ毎回 GATT 接続を試みると BT スタック負荷・ハンドル消費が増大するためスキップ
+                    if (!IsConnected(di))
+                    {
+                        continue;
+                    }
+
                     // PnP プロパティになければ GATT Battery Service (0x180F) を試行 (タイムアウト付き)
                     int gattBattery = await ReadBleGattBatteryWithTimeoutAsync(di.Id, 1500);
                     if (gattBattery >= 0 && gattBattery <= 100)
@@ -196,34 +262,45 @@ public class BluetoothGattBatteryProvider : IBatteryProvider, IDisposable
 
                     if (gattServices.Status == GattCommunicationStatus.Success)
                     {
-                        foreach (var s in gattServices.Services)
+                        try
                         {
-                            var characteristics = await s.GetCharacteristicsForUuidAsync(GattCharacteristicUuids.BatteryLevel, BluetoothCacheMode.Cached).AsTask(cts.Token);
-                            if (characteristics.Status != GattCommunicationStatus.Success || characteristics.Characteristics.Count == 0)
+                            foreach (var s in gattServices.Services)
                             {
-                                if (ble.ConnectionStatus == BluetoothConnectionStatus.Connected)
-                                {
-                                    characteristics = await s.GetCharacteristicsForUuidAsync(GattCharacteristicUuids.BatteryLevel, BluetoothCacheMode.Uncached).AsTask(cts.Token);
-                                }
-                            }
-
-                            if (characteristics.Status == GattCommunicationStatus.Success && characteristics.Characteristics.Count > 0)
-                            {
-                                var readResult = await characteristics.Characteristics[0].ReadValueAsync(BluetoothCacheMode.Cached).AsTask(cts.Token);
-                                if (readResult.Status != GattCommunicationStatus.Success || readResult.Value == null || readResult.Value.Length == 0)
+                                var characteristics = await s.GetCharacteristicsForUuidAsync(GattCharacteristicUuids.BatteryLevel, BluetoothCacheMode.Cached).AsTask(cts.Token);
+                                if (characteristics.Status != GattCommunicationStatus.Success || characteristics.Characteristics.Count == 0)
                                 {
                                     if (ble.ConnectionStatus == BluetoothConnectionStatus.Connected)
                                     {
-                                        readResult = await characteristics.Characteristics[0].ReadValueAsync(BluetoothCacheMode.Uncached).AsTask(cts.Token);
+                                        characteristics = await s.GetCharacteristicsForUuidAsync(GattCharacteristicUuids.BatteryLevel, BluetoothCacheMode.Uncached).AsTask(cts.Token);
                                     }
                                 }
 
-                                if (readResult.Status == GattCommunicationStatus.Success && readResult.Value != null && readResult.Value.Length > 0)
+                                if (characteristics.Status == GattCommunicationStatus.Success && characteristics.Characteristics.Count > 0)
                                 {
-                                    using var reader = Windows.Storage.Streams.DataReader.FromBuffer(readResult.Value);
-                                    byte batteryPercent = reader.ReadByte();
-                                    return Math.Clamp((int)batteryPercent, 0, 100);
+                                    var readResult = await characteristics.Characteristics[0].ReadValueAsync(BluetoothCacheMode.Cached).AsTask(cts.Token);
+                                    if (readResult.Status != GattCommunicationStatus.Success || readResult.Value == null || readResult.Value.Length == 0)
+                                    {
+                                        if (ble.ConnectionStatus == BluetoothConnectionStatus.Connected)
+                                        {
+                                            readResult = await characteristics.Characteristics[0].ReadValueAsync(BluetoothCacheMode.Uncached).AsTask(cts.Token);
+                                        }
+                                    }
+
+                                    if (readResult.Status == GattCommunicationStatus.Success && readResult.Value != null && readResult.Value.Length > 0)
+                                    {
+                                        using var reader = Windows.Storage.Streams.DataReader.FromBuffer(readResult.Value);
+                                        byte batteryPercent = reader.ReadByte();
+                                        return Math.Clamp((int)batteryPercent, 0, 100);
+                                    }
                                 }
+                            }
+                        }
+                        finally
+                        {
+                            // WinRT GattDeviceService は IDisposable であり、未破棄だと Bluetooth カーネルハンドルがリークし続ける
+                            foreach (var s in gattServices.Services)
+                            {
+                                try { s.Dispose(); } catch { }
                             }
                         }
                     }
@@ -341,31 +418,7 @@ public class BluetoothGattBatteryProvider : IBatteryProvider, IDisposable
             if (_isDisposed) return;
             _isDisposed = true;
 
-            try
-            {
-                if (_aepWatcher != null)
-                {
-                    _aepWatcher.Added -= OnDeviceWatcherEvent;
-                    _aepWatcher.Updated -= OnDeviceWatcherEvent;
-                    _aepWatcher.Removed -= OnDeviceWatcherEvent;
-                    _aepWatcher.Stop();
-                    _aepWatcher = null;
-                }
-            }
-            catch { }
-
-            try
-            {
-                if (_batWatcher != null)
-                {
-                    _batWatcher.Added -= OnDeviceWatcherEvent;
-                    _batWatcher.Updated -= OnDeviceWatcherEvent;
-                    _batWatcher.Removed -= OnDeviceWatcherEvent;
-                    _batWatcher.Stop();
-                    _batWatcher = null;
-                }
-            }
-            catch { }
+            StopWatchersCore();
 
             _debounceTimer?.Dispose();
             _debounceTimer = null;

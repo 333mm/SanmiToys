@@ -1,5 +1,10 @@
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using SanmiToys.Core.Helpers;
 using SanmiToys.Core.Services;
 using SanmiToys.Modules.SnapTrans.Models;
 
@@ -7,10 +12,18 @@ namespace SanmiToys.Modules.SnapTrans.Views;
 
 public partial class SnapTransSettingsView : System.Windows.Controls.UserControl
 {
+    private const uint VkTab = 0x09;
+    private const uint VkLWin = 0x5B;
+    private const uint VkRWin = 0x5C;
+
     private readonly SnapTransModule _module;
     private readonly SettingsService _settingsService;
     private readonly SnapTransSettings _settings;
     private bool _isInitializing = true;
+    private IntPtr _captureHookId = IntPtr.Zero;
+    private NativeMethods.LowLevelKeyboardProc? _captureHookProc;
+    private bool _isHotkeyCaptureFocused;
+    private long _lastCaptureAppliedTick;
 
     public SnapTransSettingsView(SnapTransModule module, SettingsService settingsService, SnapTransSettings settings)
     {
@@ -21,6 +34,13 @@ public partial class SnapTransSettingsView : System.Windows.Controls.UserControl
 
         LoadSettingsToUi();
         _isInitializing = false;
+
+        this.Unloaded += (_, _) =>
+        {
+            _isHotkeyCaptureFocused = false;
+            StopCaptureKeyboardHook();
+            _module.UpdateHotkeyRegistration();
+        };
     }
 
     private void LoadSettingsToUi()
@@ -32,9 +52,14 @@ public partial class SnapTransSettingsView : System.Windows.Controls.UserControl
 
         TargetLangCombo.SelectedIndex = _settings.TargetLanguage switch
         {
-            "en" => 1,
-            "zh-CN" => 2,
-            "ko" => 3,
+            "ja" => 1,
+            "en" => 2,
+            "zh-Hans" or "zh-CN" => 3,
+            "zh-Hant" or "zh-TW" => 4,
+            "ko" => 5,
+            "de" => 6,
+            "fr" => 7,
+            "es" => 8,
             _ => 0
         };
 
@@ -49,6 +74,8 @@ public partial class SnapTransSettingsView : System.Windows.Controls.UserControl
         AutoSpeakSwitch.IsChecked = _settings.AutoSpeakResult;
 
         EnableSelectionToolbarSwitch.IsChecked = _settings.EnableSelectionToolbar;
+        SelectionToolbarOptionsPanel.Visibility = _settings.EnableSelectionToolbar ? Visibility.Visible : Visibility.Collapsed;
+        EnableDoubleClickSwitch.IsChecked = _settings.EnableDoubleClickSelection;
         SelectionModifierCombo.SelectedIndex = _settings.SelectionToolbarModifier switch
         {
             "Ctrl" => 1,
@@ -56,6 +83,8 @@ public partial class SnapTransSettingsView : System.Windows.Controls.UserControl
             "Shift" => 3,
             _ => 0
         };
+
+        ApiKeysExpander.IsExpanded = _settings.Provider != TranslationProviderType.GoogleWeb;
     }
 
     private void SaveSettings()
@@ -67,9 +96,18 @@ public partial class SnapTransSettingsView : System.Windows.Controls.UserControl
     private void OnEnableSelectionToolbarChanged(object sender, RoutedEventArgs e)
     {
         if (_isInitializing) return;
-        _settings.EnableSelectionToolbar = EnableSelectionToolbarSwitch.IsChecked == true;
+        bool enabled = EnableSelectionToolbarSwitch.IsChecked == true;
+        _settings.EnableSelectionToolbar = enabled;
+        SelectionToolbarOptionsPanel.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         SaveSettings();
         _module.UpdateSelectionEngineState();
+    }
+
+    private void OnEnableDoubleClickChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _settings.EnableDoubleClickSelection = EnableDoubleClickSwitch.IsChecked == true;
+        SaveSettings();
     }
 
     private void OnSelectionModifierChanged(object sender, SelectionChangedEventArgs e)
@@ -95,6 +133,7 @@ public partial class SnapTransSettingsView : System.Windows.Controls.UserControl
     {
         if (_isInitializing) return;
         _settings.Provider = (TranslationProviderType)ProviderCombo.SelectedIndex;
+        ApiKeysExpander.IsExpanded = _settings.Provider != TranslationProviderType.GoogleWeb;
         SaveSettings();
     }
 
@@ -103,10 +142,15 @@ public partial class SnapTransSettingsView : System.Windows.Controls.UserControl
         if (_isInitializing) return;
         _settings.TargetLanguage = TargetLangCombo.SelectedIndex switch
         {
-            1 => "en",
-            2 => "zh-CN",
-            3 => "ko",
-            _ => "ja"
+            1 => "ja",
+            2 => "en",
+            3 => "zh-Hans",
+            4 => "zh-Hant",
+            5 => "ko",
+            6 => "de",
+            7 => "fr",
+            8 => "es",
+            _ => LocalizationService.SystemLanguageCode
         };
         SaveSettings();
     }
@@ -187,43 +231,165 @@ public partial class SnapTransSettingsView : System.Windows.Controls.UserControl
 
     private void UpdateHotkeyBoxDisplay()
     {
-        if (string.IsNullOrEmpty(_settings.HotkeyKey) || _settings.HotkeyKey == "None")
+        HotkeyInputBox.Text = FormatHotkeyDisplay(
+            _settings.HotkeyCtrl,
+            _settings.HotkeyAlt,
+            _settings.HotkeyShift,
+            _settings.HotkeyWin,
+            _settings.HotkeyKey,
+            LocalizationService.Instance["Common_NotSet"]);
+    }
+
+    internal static string FormatHotkeyDisplay(
+        bool ctrl,
+        bool alt,
+        bool shift,
+        bool win,
+        string? keyName,
+        string notSetText)
+    {
+        if (string.IsNullOrWhiteSpace(keyName) || keyName.Equals("None", System.StringComparison.OrdinalIgnoreCase))
         {
-            HotkeyInputBox.Text = SanmiToys.Core.Services.LocalizationService.Instance["Common_NotSet"];
-            return;
+            return notSetText;
         }
 
         var parts = new System.Collections.Generic.List<string>();
-        if (_settings.HotkeyCtrl) parts.Add("Ctrl");
-        if (_settings.HotkeyAlt) parts.Add("Alt");
-        if (_settings.HotkeyShift) parts.Add("Shift");
-        if (_settings.HotkeyWin) parts.Add("Win");
-        parts.Add(_settings.HotkeyKey);
+        if (ctrl) parts.Add("Ctrl");
+        if (alt) parts.Add("Alt");
+        if (shift) parts.Add("Shift");
+        if (win) parts.Add("Win");
+        parts.Add(FormatKeyForDisplay(keyName));
 
-        HotkeyInputBox.Text = string.Join(" + ", parts);
+        return string.Join(" + ", parts);
+    }
+
+    internal static string FormatKeyForDisplay(string keyName)
+    {
+        string trimmed = keyName.Trim();
+        if (trimmed.Length == 2 &&
+            (trimmed[0] == 'D' || trimmed[0] == 'd') &&
+            char.IsDigit(trimmed[1]))
+        {
+            return trimmed.Substring(1);
+        }
+
+        if (trimmed.Length == 7 &&
+            trimmed.StartsWith("NumPad", System.StringComparison.OrdinalIgnoreCase) &&
+            char.IsDigit(trimmed[6]))
+        {
+            return "Num" + trimmed.Substring(6);
+        }
+
+        return trimmed;
+    }
+
+    internal static Key ResolveActualKey(System.Windows.Input.KeyEventArgs e)
+    {
+        var key = e.Key;
+        if (key == Key.System)
+        {
+            key = e.SystemKey;
+        }
+
+        if (key == Key.ImeProcessed)
+        {
+            key = e.ImeProcessedKey;
+        }
+
+        if (key == Key.DeadCharProcessed)
+        {
+            key = e.DeadCharProcessedKey;
+        }
+
+        return key;
+    }
+
+    internal static bool IsModifierOrPendingKey(Key key)
+    {
+        return key is Key.LeftCtrl or Key.RightCtrl or
+                      Key.LeftAlt or Key.RightAlt or
+                      Key.LeftShift or Key.RightShift or
+                      Key.LWin or Key.RWin or
+                      Key.None or Key.ImeProcessed or Key.DeadCharProcessed or Key.System;
+    }
+
+    private void ClearHotkeyInputFocus()
+    {
+        _isHotkeyCaptureFocused = false;
+        StopCaptureKeyboardHook();
+        Keyboard.ClearFocus();
+        var scope = FocusManager.GetFocusScope(HotkeyInputBox);
+        if (scope != null)
+        {
+            FocusManager.SetFocusedElement(scope, null);
+        }
+    }
+
+    private void ApplyRegistrationResult(bool registered)
+    {
+        if (registered || !_module.IsEnabled || string.IsNullOrEmpty(_settings.HotkeyKey) || _settings.HotkeyKey == "None")
+        {
+            HotkeyStatusText.Text = string.Empty;
+            HotkeyStatusText.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            HotkeyStatusText.Text = "⚠ 他のアプリと競合しているため登録できませんでした";
+            HotkeyStatusText.Visibility = Visibility.Visible;
+        }
     }
 
     private void OnHotkeyInputBoxGotFocus(object sender, RoutedEventArgs e)
     {
-        HotkeyInputBox.Text = SanmiToys.Core.Services.LocalizationService.Instance["Common_PressKeys"];
+        // 入力中に登録済みホットキーが横取りされるのを防ぐため一時解除
+        _isHotkeyCaptureFocused = true;
+        _module.SuspendHotkeyRegistration();
+        HotkeyStatusText.Visibility = Visibility.Collapsed;
+        HotkeyInputBox.Text = LocalizationService.Instance["Common_PressKeys"];
+        StartCaptureKeyboardHook();
     }
 
     private void OnHotkeyInputBoxLostFocus(object sender, RoutedEventArgs e)
     {
+        _isHotkeyCaptureFocused = false;
+        StopCaptureKeyboardHook();
         UpdateHotkeyBoxDisplay();
+        ApplyRegistrationResult(_module.UpdateHotkeyRegistration());
+    }
+
+    private void OnHotkeyInputBoxPreviewKeyUp(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        // Alt キーを離した際にウィンドウのシステムメニューへフォーカスが飛ぶのを防止
+        e.Handled = true;
     }
 
     private void OnHotkeyInputBoxPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         e.Handled = true;
 
-        if (e.Key == System.Windows.Input.Key.Escape)
+        var key = ResolveActualKey(e);
+        var modifiers = Keyboard.Modifiers;
+        bool ctrl = (modifiers & ModifierKeys.Control) != 0;
+        bool alt = (modifiers & ModifierKeys.Alt) != 0 || e.Key == Key.System;
+        bool shift = (modifiers & ModifierKeys.Shift) != 0;
+        bool win = (modifiers & ModifierKeys.Windows) != 0 ||
+                   Keyboard.IsKeyDown(Key.LWin) ||
+                   Keyboard.IsKeyDown(Key.RWin);
+
+        HandleCapturedKey(key, ctrl, alt, shift, win);
+    }
+
+    private void HandleCapturedKey(Key key, bool ctrl, bool alt, bool shift, bool win)
+    {
+        if (key == Key.Escape && !ctrl && !alt && !shift && !win)
         {
-            System.Windows.Input.Keyboard.ClearFocus();
+            UpdateHotkeyBoxDisplay();
+            ApplyRegistrationResult(_module.UpdateHotkeyRegistration());
+            ClearHotkeyInputFocus();
             return;
         }
 
-        if (e.Key is System.Windows.Input.Key.Delete or System.Windows.Input.Key.Back)
+        if (key is Key.Delete or Key.Back && !ctrl && !alt && !shift && !win)
         {
             _settings.HotkeyKey = "None";
             _settings.HotkeyCtrl = false;
@@ -231,28 +397,14 @@ public partial class SnapTransSettingsView : System.Windows.Controls.UserControl
             _settings.HotkeyShift = false;
             _settings.HotkeyWin = false;
             SaveSettings();
-            _module.UpdateHotkeyRegistration();
-            System.Windows.Input.Keyboard.ClearFocus();
+            ApplyRegistrationResult(_module.UpdateHotkeyRegistration());
+            UpdateHotkeyBoxDisplay();
+            ClearHotkeyInputFocus();
             return;
         }
 
-        // 装飾キーの状態取得
-        bool ctrl = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0;
-        bool alt = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Alt) != 0 || e.Key == System.Windows.Input.Key.System;
-        bool shift = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) != 0;
-        bool win = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Windows) != 0 || 
-                   System.Windows.Input.Keyboard.IsKeyDown(System.Windows.Input.Key.LWin) || 
-                   System.Windows.Input.Keyboard.IsKeyDown(System.Windows.Input.Key.RWin);
-
-        // 実際のキー（Altキー押下時は SystemKey を取得）
-        var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
-
-        // 装飾キー単体の場合は途中経過を表示
-        if (key is System.Windows.Input.Key.LeftCtrl or System.Windows.Input.Key.RightCtrl or
-                   System.Windows.Input.Key.LeftAlt or System.Windows.Input.Key.RightAlt or
-                   System.Windows.Input.Key.LeftShift or System.Windows.Input.Key.RightShift or
-                   System.Windows.Input.Key.LWin or System.Windows.Input.Key.RWin or
-                   System.Windows.Input.Key.None)
+        // 装飾キー単体・IME未確定キーの場合は途中経過を表示
+        if (IsModifierOrPendingKey(key))
         {
             var tempParts = new System.Collections.Generic.List<string>();
             if (ctrl) tempParts.Add("Ctrl");
@@ -264,28 +416,97 @@ public partial class SnapTransSettingsView : System.Windows.Controls.UserControl
             return;
         }
 
-        // メインキーが押されたのでホットキーとして確定
-        string keyName = key.ToString();
-
-        // テンキーや記号の分かりやすい表記変換
-        if (keyName.StartsWith("D") && keyName.Length == 2 && char.IsDigit(keyName[1]))
+        // PreviewKeyDown と低レベルフックの二重処理を抑止
+        long now = Environment.TickCount64;
+        if (now - _lastCaptureAppliedTick < 40)
         {
-            keyName = keyName.Substring(1);
+            return;
         }
-        else if (keyName.StartsWith("NumPad") && keyName.Length == 7 && char.IsDigit(keyName[6]))
-        {
-            keyName = "Num" + keyName.Substring(6);
-        }
+        _lastCaptureAppliedTick = now;
 
+        // メインキーが押されたのでホットキーとして確定（内部保存は Key enum 名で保持し表示時のみ整形）
         _settings.HotkeyCtrl = ctrl;
         _settings.HotkeyAlt = alt;
         _settings.HotkeyShift = shift;
         _settings.HotkeyWin = win;
-        _settings.HotkeyKey = keyName;
+        _settings.HotkeyKey = key.ToString();
 
         SaveSettings();
-        _module.UpdateHotkeyRegistration();
-        System.Windows.Input.Keyboard.ClearFocus();
+        bool registered = _module.UpdateHotkeyRegistration();
+        UpdateHotkeyBoxDisplay();
+        ApplyRegistrationResult(registered);
+        ClearHotkeyInputFocus();
+    }
+
+    private void StartCaptureKeyboardHook()
+    {
+        if (_captureHookId != IntPtr.Zero) return;
+
+        try
+        {
+            _captureHookProc = CaptureKeyboardHookCallback;
+            using var curProcess = Process.GetCurrentProcess();
+            using var curModule = curProcess.MainModule;
+            var hModule = curModule != null ? NativeMethods.GetModuleHandle(curModule.ModuleName) : IntPtr.Zero;
+            _captureHookId = NativeMethods.SetWindowsHookEx(NativeMethods.WH_KEYBOARD_LL, _captureHookProc, hModule, 0);
+        }
+        catch
+        {
+            _captureHookId = IntPtr.Zero;
+            _captureHookProc = null;
+        }
+    }
+
+    private void StopCaptureKeyboardHook()
+    {
+        if (_captureHookId != IntPtr.Zero)
+        {
+            try
+            {
+                NativeMethods.UnhookWindowsHookEx(_captureHookId);
+            }
+            catch { }
+            _captureHookId = IntPtr.Zero;
+            _captureHookProc = null;
+        }
+    }
+
+    private IntPtr CaptureKeyboardHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode >= 0 && _isHotkeyCaptureFocused)
+        {
+            int msg = wParam.ToInt32();
+            if (msg == NativeMethods.WM_KEYDOWN || msg == NativeMethods.WM_SYSKEYDOWN)
+            {
+                var kbd = Marshal.PtrToStructure<NativeMethods.KBDLLHOOKSTRUCT>(lParam);
+                uint vk = kbd.vkCode;
+
+                // Alt+Tab 等のウィンドウ切替は OS 側を阻害しない
+                if (vk != VkTab)
+                {
+                    var key = KeyInterop.KeyFromVirtualKey((int)vk);
+                    bool ctrl = (NativeMethods.GetAsyncKeyState(NativeMethods.VK_CONTROL) & 0x8000) != 0;
+                    bool alt = (NativeMethods.GetAsyncKeyState(NativeMethods.VK_MENU) & 0x8000) != 0 || msg == NativeMethods.WM_SYSKEYDOWN;
+                    bool shift = (NativeMethods.GetAsyncKeyState(NativeMethods.VK_SHIFT) & 0x8000) != 0;
+                    bool win = (NativeMethods.GetAsyncKeyState((int)VkLWin) & 0x8000) != 0 ||
+                               (NativeMethods.GetAsyncKeyState((int)VkRWin) & 0x8000) != 0;
+
+                    // 非修飾キー（Alt+Q 等）なら PreviewKeyDown に届かない環境・IME/他アプリ干渉時でも確実に確定
+                    if (!IsModifierOrPendingKey(key))
+                    {
+                        Dispatcher.InvokeAsync(() =>
+                        {
+                            if (_isHotkeyCaptureFocused)
+                            {
+                                HandleCapturedKey(key, ctrl, alt, shift, win);
+                            }
+                        });
+                    }
+                }
+            }
+        }
+
+        return NativeMethods.CallNextHookEx(_captureHookId, nCode, wParam, lParam);
     }
 
     private void OnClearHotkeyClicked(object sender, RoutedEventArgs e)
@@ -296,7 +517,7 @@ public partial class SnapTransSettingsView : System.Windows.Controls.UserControl
         _settings.HotkeyShift = false;
         _settings.HotkeyWin = false;
         SaveSettings();
-        _module.UpdateHotkeyRegistration();
+        ApplyRegistrationResult(_module.UpdateHotkeyRegistration());
         UpdateHotkeyBoxDisplay();
     }
 

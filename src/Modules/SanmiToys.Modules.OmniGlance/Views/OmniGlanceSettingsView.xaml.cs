@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -35,6 +36,45 @@ public partial class OmniGlanceSettingsView : UserControl
         _module = module;
         InitializeComponent();
         Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        _module.TraySettingsChanged -= OnExternalTraySettingsChanged;
+    }
+
+    private void OnExternalTraySettingsChanged()
+    {
+        Dispatcher.InvokeAsync(SyncTrayUiFromSettings);
+    }
+
+    internal static bool ShouldShowNotificationSettings(bool enableOverlay, bool enableTrayIcons)
+        => enableOverlay || enableTrayIcons;
+
+    private void UpdateNotificationSettingsVisibility()
+    {
+        var s = _module.Settings;
+        NotificationSettingsPanel.Visibility = ShouldShowNotificationSettings(s.EnableOverlay, s.EnableTrayIcons)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void SyncTrayUiFromSettings()
+    {
+        _isInitializing = true;
+        try
+        {
+            var s = _module.Settings;
+            EnableTrayIconsSwitch.IsChecked = s.EnableTrayIcons;
+            TraySubOptionsPanel.Visibility = s.EnableTrayIcons ? Visibility.Visible : Visibility.Collapsed;
+            UpdateNotificationSettingsVisibility();
+            BuildTrayOrderCards();
+        }
+        finally
+        {
+            _isInitializing = false;
+        }
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -43,6 +83,17 @@ public partial class OmniGlanceSettingsView : UserControl
         var s = _module.Settings;
 
         EnableSwitch.IsChecked = _module.IsEnabled;
+
+        _module.TraySettingsChanged -= OnExternalTraySettingsChanged;
+        _module.TraySettingsChanged += OnExternalTraySettingsChanged;
+        EnableTrayIconsSwitch.IsChecked = s.EnableTrayIcons;
+        TraySubOptionsPanel.Visibility = s.EnableTrayIcons ? Visibility.Visible : Visibility.Collapsed;
+        BuildTrayOrderCards();
+
+        EnableOverlaySwitch.IsChecked = s.EnableOverlay;
+        OverlayOptionsPanel.Visibility = s.EnableOverlay ? Visibility.Visible : Visibility.Collapsed;
+        UpdateNotificationSettingsVisibility();
+        UpdateAdminSensorBanner();
 
         InitMonitorCombo();
         UpdatePositionUi();
@@ -60,6 +111,8 @@ public partial class OmniGlanceSettingsView : UserControl
         OpacityText.Text = $"{(int)(s.Opacity * 100)}%";
 
         ShowClockSwitch.IsChecked = s.ShowClock;
+        ClockSubOptionsPanel.Visibility = s.ShowClock ? Visibility.Visible : Visibility.Collapsed;
+        ShowSecondsSwitch.IsChecked = s.ShowSeconds;
         ShowPerfSwitch.IsChecked = s.ShowPerformance;
         PerfSubOptionsPanel.Visibility = s.ShowPerformance ? Visibility.Visible : Visibility.Collapsed;
         ShowCpuCheckBox.IsChecked = s.ShowCpuUsage;
@@ -74,7 +127,11 @@ public partial class OmniGlanceSettingsView : UserControl
         {
             _module.BatteryService.Devices.CollectionChanged += (sender, args) =>
             {
-                Dispatcher.InvokeAsync(UpdateBatterySubOptionsVisibility);
+                Dispatcher.InvokeAsync(() =>
+                {
+                    UpdateBatterySubOptionsVisibility();
+                    if (!_isDraggingTrayCard) BuildTrayOrderCards();
+                });
             };
         }
 
@@ -83,6 +140,7 @@ public partial class OmniGlanceSettingsView : UserControl
 
         CriticalThresholdSlider.Value = s.CriticalBatteryThreshold;
         CriticalThresholdText.Text = $"{s.CriticalBatteryThreshold}%";
+        EnableChargingAlertSwitch.IsChecked = s.EnableChargingStateAlert;
 
         PulseAnimSwitch.IsChecked = s.EnablePulseAnimation;
 
@@ -135,6 +193,120 @@ public partial class OmniGlanceSettingsView : UserControl
         _isInitializing = false;
     }
 
+    private bool _adminBannerInstallsPawnIo;
+    private bool _isInstallingPawnIo;
+
+    private void UpdateAdminSensorBanner()
+    {
+        var loc = LocalizationService.Instance;
+        bool isAdmin = SanmiToys.Core.Helpers.ElevationHelper.IsRunningAsAdministrator;
+        _adminBannerInstallsPawnIo = false;
+
+        if (isAdmin)
+        {
+            if (HardwareSensorReader.IsPawnIoInstalled())
+            {
+                AdminBannerIcon.Symbol = Wpf.Ui.Controls.SymbolRegular.ShieldCheckmark24;
+                AdminBannerIcon.Foreground = new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81));
+                AdminBannerTitle.Text = loc["OmniGlance_AdminSensor_ActiveTitle"];
+                AdminBannerDesc.Text = loc["OmniGlance_AdminSensor_ActiveDesc"];
+                RestartAsAdminBtn.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                _adminBannerInstallsPawnIo = true;
+                AdminBannerIcon.Symbol = Wpf.Ui.Controls.SymbolRegular.ShieldError24;
+                AdminBannerIcon.Foreground = new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B));
+                AdminBannerTitle.Text = loc["OmniGlance_AdminSensor_PawnIoTitle"];
+                AdminBannerDesc.Text = loc["OmniGlance_AdminSensor_PawnIoDesc"];
+                RestartAsAdminBtn.Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.ArrowDownload24 };
+                RestartAsAdminBtn.Content = loc["OmniGlance_AdminSensor_PawnIoBtn"];
+                RestartAsAdminBtn.IsEnabled = !_isInstallingPawnIo;
+                RestartAsAdminBtn.Visibility = Visibility.Visible;
+            }
+        }
+        else
+        {
+            AdminBannerIcon.Symbol = Wpf.Ui.Controls.SymbolRegular.ShieldError24;
+            AdminBannerIcon.Foreground = new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B));
+            AdminBannerTitle.Text = loc["OmniGlance_AdminSensor_NeededTitle"];
+            AdminBannerDesc.Text = loc["OmniGlance_AdminSensor_NeededDesc"];
+            RestartAsAdminBtn.Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Shield24 };
+            RestartAsAdminBtn.Content = loc["OmniGlance_AdminSensor_RestartBtn"];
+            RestartAsAdminBtn.IsEnabled = true;
+            RestartAsAdminBtn.Visibility = Visibility.Visible;
+        }
+    }
+
+    private async void OnRestartAsAdminClicked(object sender, RoutedEventArgs e)
+    {
+        if (_adminBannerInstallsPawnIo)
+        {
+            if (_isInstallingPawnIo) return;
+            _isInstallingPawnIo = true;
+            RestartAsAdminBtn.IsEnabled = false;
+            var loc = LocalizationService.Instance;
+
+            try
+            {
+                RestartAsAdminBtn.Content = loc["OmniGlance_AdminSensor_PawnIoDownloading"];
+                var result = await PawnIoInstallerService.InstallAsync(phase =>
+                {
+                    Dispatcher.InvokeAsync(() =>
+                    {
+                        RestartAsAdminBtn.Content = phase == "installing"
+                            ? loc["OmniGlance_AdminSensor_PawnIoInstalling"]
+                            : loc["OmniGlance_AdminSensor_PawnIoDownloading"];
+                    });
+                });
+
+                if (result.Success)
+                {
+                    RestartAsAdminBtn.Content = loc["OmniGlance_AdminSensor_PawnIoRestarting"];
+                    SettingsService.Instance.Flush();
+                    await System.Threading.Tasks.Task.Delay(350);
+                    SanmiToys.Core.Helpers.ElevationHelper.RestartAsAdministrator("OmniGlance");
+                    return;
+                }
+
+                var openWeb = System.Windows.MessageBox.Show(
+                    loc["OmniGlance_AdminSensor_PawnIoFailedBody"],
+                    loc["OmniGlance_AdminSensor_PawnIoFailedTitle"],
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+
+                if (openWeb == MessageBoxResult.Yes)
+                {
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = PawnIoInstallerService.OfficialWebsiteUrl,
+                            UseShellExecute = true
+                        });
+                    }
+                    catch { }
+                }
+            }
+            finally
+            {
+                _isInstallingPawnIo = false;
+                UpdateAdminSensorBanner();
+            }
+            return;
+        }
+
+        bool prevFlag = SettingsService.Instance.GetGeneralSetting("RunAsAdminOnStartup", false);
+        SettingsService.Instance.SetGeneralSetting("RunAsAdminOnStartup", true);
+        SettingsService.Instance.Flush();
+
+        if (!SanmiToys.Core.Helpers.ElevationHelper.RestartAsAdministrator("OmniGlance"))
+        {
+            // UAC キャンセル時は設定を元に戻す
+            SettingsService.Instance.SetGeneralSetting("RunAsAdminOnStartup", prevFlag);
+        }
+    }
+
     private void Save()
     {
         if (_isInitializing) return;
@@ -146,6 +318,296 @@ public partial class OmniGlanceSettingsView : UserControl
     {
         if (_isInitializing) return;
         _module.IsEnabled = EnableSwitch.IsChecked ?? false;
+    }
+
+    private Border? _draggedTrayCard;
+    private bool _isDraggingTrayCard;
+    private Point _trayDragStartPos;
+
+    private void OnEnableTrayIconsChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        bool enabled = EnableTrayIconsSwitch.IsChecked == true;
+        _module.Settings.EnableTrayIcons = enabled;
+        TraySubOptionsPanel.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        UpdateNotificationSettingsVisibility();
+        Save();
+        if (enabled && (_module.Settings.TrayShowCpuTemp || _module.Settings.TrayShowGpuTemp || _module.Settings.TrayShowPowerUsage))
+        {
+            SanmiToys.Core.Helpers.ElevationHelper.PromptElevationForAccurateSensors("OmniGlance");
+        }
+    }
+
+    private void OnEnableOverlayChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        bool enabled = EnableOverlaySwitch.IsChecked == true;
+        _module.Settings.EnableOverlay = enabled;
+        OverlayOptionsPanel.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        UpdateNotificationSettingsVisibility();
+        Save();
+    }
+
+    private void BuildTrayOrderCards()
+    {
+        TrayOrderItemsPanel.Children.Clear();
+        var s = _module.Settings;
+        var loc = LocalizationService.Instance;
+
+        var connectedBatteries = (_module.BatteryService?.Devices ?? Enumerable.Empty<DeviceBatteryInfo>())
+            .Where(d => d.IsConnected && !s.DisabledDeviceIds.Contains(d.Id))
+            .ToList();
+        var batteryMap = connectedBatteries.ToDictionary(d => d.Id, StringComparer.Ordinal);
+        var order = OmniTrayIconManager.NormalizeOrder(s.TrayItemOrder, connectedBatteries.Select(d => d.Id));
+
+        var fgColor = (FindResource("TextFillColorPrimaryBrush") as SolidColorBrush)?.Color ?? Colors.White;
+
+        foreach (var key in order)
+        {
+            string title;
+            ImageSource iconImage;
+            string sampleNum;
+            bool isChecked;
+            Action<bool> setter;
+
+            if (key.StartsWith(OmniTrayIconManager.KeyBatteryPrefix, StringComparison.Ordinal))
+            {
+                string devId = key[OmniTrayIconManager.KeyBatteryPrefix.Length..];
+                if (!batteryMap.TryGetValue(devId, out var dev)) continue;
+
+                title = dev.Name;
+                Color devColor = dev.IsCharging ? Color.FromRgb(0x22, 0xC5, 0x5E) : fgColor;
+                iconImage = OmniMetricIconFactory.CreateDeviceCategoryImage(dev.Category, devColor, dev.IsCharging);
+                sampleNum = $"{dev.BatteryLevel}%";
+                isChecked = s.TrayShowBattery && !s.TrayHiddenBatteryIds.Contains(devId);
+                setter = v =>
+                {
+                    if (v)
+                    {
+                        s.TrayShowBattery = true;
+                        s.TrayHiddenBatteryIds.Remove(devId);
+                    }
+                    else
+                    {
+                        if (!s.TrayHiddenBatteryIds.Contains(devId))
+                        {
+                            s.TrayHiddenBatteryIds.Add(devId);
+                        }
+                    }
+                };
+            }
+            else if (key == OmniTrayIconManager.KeyBattery)
+            {
+                // バッテリーデバイスが1台も検出されていない場合のプレースホルダ
+                title = loc["OmniGlance_Tray_Battery"];
+                iconImage = OmniMetricIconFactory.CreateDeviceCategoryImage(DeviceCategory.Generic, fgColor, false);
+                sampleNum = "--%";
+                isChecked = s.TrayShowBattery;
+                setter = v => s.TrayShowBattery = v;
+            }
+            else
+            {
+                (title, sampleNum, isChecked, setter) = key switch
+                {
+                    OmniTrayIconManager.KeyCpuUsage => (loc["OmniGlance_Tray_CpuUsage"], "24%", s.TrayShowCpuUsage, (Action<bool>)(v => s.TrayShowCpuUsage = v)),
+                    OmniTrayIconManager.KeyCpuTemp => (loc["OmniGlance_Tray_CpuTemp"], "52℃", s.TrayShowCpuTemp, (Action<bool>)(v => s.TrayShowCpuTemp = v)),
+                    OmniTrayIconManager.KeyGpuUsage => (loc["OmniGlance_Tray_GpuUsage"], "18%", s.TrayShowGpuUsage, (Action<bool>)(v => s.TrayShowGpuUsage = v)),
+                    OmniTrayIconManager.KeyGpuTemp => (loc["OmniGlance_Tray_GpuTemp"], "48℃", s.TrayShowGpuTemp, (Action<bool>)(v => s.TrayShowGpuTemp = v)),
+                    OmniTrayIconManager.KeyPowerUsage => (loc["OmniGlance_Tray_PowerUsage"], "45W", s.TrayShowPowerUsage, (Action<bool>)(v => s.TrayShowPowerUsage = v)),
+                    _ => (loc["OmniGlance_Tray_RamUsage"], "64%", s.TrayShowRamUsage, (Action<bool>)(v => s.TrayShowRamUsage = v)),
+                };
+                iconImage = OmniMetricIconFactory.CreateFixedSymbolImage(key, fgColor, fgColor);
+            }
+
+            var card = new Border
+            {
+                Tag = key,
+                Background = (Brush)FindResource("SubtleFillColorSecondaryBrush"),
+                BorderBrush = (Brush)FindResource("ControlElevationBorderBrush"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(10, 6, 12, 6),
+                Margin = new Thickness(0, 0, 0, 4),
+                Cursor = System.Windows.Input.Cursors.SizeNS
+            };
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var dragIcon = new Wpf.Ui.Controls.SymbolIcon
+            {
+                Symbol = Wpf.Ui.Controls.SymbolRegular.ReOrderDotsVertical16,
+                FontSize = 14,
+                Foreground = (Brush)FindResource("TextFillColorTertiaryBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+            Grid.SetColumn(dragIcon, 0);
+            grid.Children.Add(dragIcon);
+
+            // アイコン + 数字の1組1セットプレビュー
+            var previewSet = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 12, 0)
+            };
+            previewSet.Children.Add(new Image
+            {
+                Source = iconImage,
+                Width = 16,
+                Height = 16,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 5, 0)
+            });
+            previewSet.Children.Add(new TextBlock
+            {
+                Text = sampleNum,
+                FontSize = 13,
+                FontWeight = FontWeights.Bold,
+                Foreground = (Brush)FindResource("TextFillColorPrimaryBrush"),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            Grid.SetColumn(previewSet, 1);
+            grid.Children.Add(previewSet);
+
+            var label = new TextBlock
+            {
+                Text = title,
+                FontSize = 13,
+                Foreground = (Brush)FindResource("TextFillColorPrimaryBrush"),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(label, 2);
+            grid.Children.Add(label);
+
+            var check = new CheckBox
+            {
+                IsChecked = isChecked,
+                VerticalAlignment = VerticalAlignment.Center,
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+            string capturedKey = key;
+            check.Checked += (_, _) =>
+            {
+                if (_isInitializing) return;
+                setter(true);
+                Save();
+                if (OmniTrayIconManager.RequiresElevationForAccurateReading(capturedKey))
+                {
+                    SanmiToys.Core.Helpers.ElevationHelper.PromptElevationForAccurateSensors("OmniGlance");
+                }
+            };
+            check.Unchecked += (_, _) => { if (_isInitializing) return; setter(false); Save(); };
+            Grid.SetColumn(check, 3);
+            grid.Children.Add(check);
+
+            card.Child = grid;
+
+            void EndTrayDrag()
+            {
+                if (_draggedTrayCard == card)
+                {
+                    card.Opacity = 1.0;
+                    if (_isDraggingTrayCard)
+                    {
+                        _isDraggingTrayCard = false;
+                        var newOrder = TrayOrderItemsPanel.Children
+                            .OfType<Border>()
+                            .Select(b => b.Tag as string)
+                            .Where(k => !string.IsNullOrEmpty(k))
+                            .Cast<string>()
+                            .ToList();
+                        _module.Settings.TrayItemOrder = OmniTrayIconManager.MergeReorderedKeys(_module.Settings.TrayItemOrder, newOrder);
+                        _module.SaveSettings();
+                        _module.UpdateOverlay(forceRebuildTrayOrder: true);
+                    }
+                    _draggedTrayCard = null;
+                }
+                if (card.IsMouseCaptured) card.ReleaseMouseCapture();
+            }
+
+            card.PreviewMouseLeftButtonDown += (cs, ce) =>
+            {
+                if (ce.OriginalSource is DependencyObject dep && FindAncestorCheckBox(dep) != null)
+                {
+                    return;
+                }
+                _draggedTrayCard = card;
+                _isDraggingTrayCard = false;
+                _trayDragStartPos = ce.GetPosition(TrayOrderItemsPanel);
+                card.CaptureMouse();
+                ce.Handled = true;
+            };
+
+            card.PreviewMouseMove += (cs, ce) =>
+            {
+                if (_draggedTrayCard == card && card.IsMouseCaptured)
+                {
+                    Point pos = ce.GetPosition(TrayOrderItemsPanel);
+                    if (!_isDraggingTrayCard && Math.Abs(pos.Y - _trayDragStartPos.Y) >= SystemParameters.MinimumVerticalDragDistance)
+                    {
+                        _isDraggingTrayCard = true;
+                        card.Opacity = 0.6;
+                    }
+
+                    if (_isDraggingTrayCard)
+                    {
+                        int curIdx = TrayOrderItemsPanel.Children.IndexOf(card);
+                        var bounds = new List<(double Start, double Length)>(TrayOrderItemsPanel.Children.Count);
+                        for (int i = 0; i < TrayOrderItemsPanel.Children.Count; i++)
+                        {
+                            if (TrayOrderItemsPanel.Children[i] is FrameworkElement elem)
+                            {
+                                var topLeft = elem.TranslatePoint(new Point(0, 0), TrayOrderItemsPanel);
+                                bounds.Add((topLeft.Y, elem.ActualHeight));
+                            }
+                            else
+                            {
+                                bounds.Add((0, 0));
+                            }
+                        }
+
+                        int targetIdx = OmniTrayIconManager.CalculateDragTargetIndex(curIdx, pos.Y, bounds);
+                        if (targetIdx >= 0 && targetIdx != curIdx)
+                        {
+                            TrayOrderItemsPanel.Children.Remove(card);
+                            TrayOrderItemsPanel.Children.Insert(targetIdx, card);
+                            TrayOrderItemsPanel.UpdateLayout();
+                        }
+                        ce.Handled = true;
+                    }
+                }
+            };
+
+            card.PreviewMouseLeftButtonUp += (_, ce) =>
+            {
+                if (_draggedTrayCard == card)
+                {
+                    EndTrayDrag();
+                    ce.Handled = true;
+                }
+            };
+            card.LostMouseCapture += (_, _) =>
+            {
+                if (_draggedTrayCard == card) EndTrayDrag();
+            };
+
+            TrayOrderItemsPanel.Children.Add(card);
+        }
+    }
+
+    private static CheckBox? FindAncestorCheckBox(DependencyObject? obj)
+    {
+        while (obj != null)
+        {
+            if (obj is CheckBox cb) return cb;
+            obj = VisualTreeHelper.GetParent(obj);
+        }
+        return null;
     }
 
     private bool _isUpdatingUi = false;
@@ -216,23 +678,28 @@ public partial class OmniGlanceSettingsView : UserControl
             var s = _module.Settings;
             SyncMonitorComboSelection();
             bool isVert = s.Orientation == IslandOrientation.Vertical;
+            bool isBox = s.Orientation == IslandOrientation.Box;
 
-            HorizontalModeRadio.IsChecked = !isVert;
+            HorizontalModeRadio.IsChecked = (!isVert && !isBox);
             VerticalModeRadio.IsChecked = isVert;
+            BoxModeRadio.IsChecked = isBox;
 
-            HorizontalSlotsGrid.Visibility = !isVert ? Visibility.Visible : Visibility.Collapsed;
+            HorizontalSlotsGrid.Visibility = (!isVert && !isBox) ? Visibility.Visible : Visibility.Collapsed;
             VerticalSlotsGrid.Visibility = isVert ? Visibility.Visible : Visibility.Collapsed;
+            BoxSlotsGrid.Visibility = isBox ? Visibility.Visible : Visibility.Collapsed;
 
-            if (!isVert)
+            if (isBox)
             {
-                SlotH_StartStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartStart);
-                SlotH_CenterStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.CenterStart);
-                SlotH_EndStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndStart);
-                SlotH_StartEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartEnd);
-                SlotH_CenterEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.CenterEnd);
-                SlotH_EndEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndEnd);
+                SlotB_StartStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartStart);
+                SlotB_CenterStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.CenterStart);
+                SlotB_EndStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndStart);
+                SlotB_StartCenter.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartCenter);
+                SlotB_EndCenter.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndCenter);
+                SlotB_StartEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartEnd);
+                SlotB_CenterEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.CenterEnd);
+                SlotB_EndEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndEnd);
             }
-            else
+            else if (isVert)
             {
                 SlotV_StartStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartStart);
                 SlotV_StartCenter.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartCenter);
@@ -240,6 +707,15 @@ public partial class OmniGlanceSettingsView : UserControl
                 SlotV_EndStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndStart);
                 SlotV_EndCenter.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndCenter);
                 SlotV_EndEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndEnd);
+            }
+            else
+            {
+                SlotH_StartStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartStart);
+                SlotH_CenterStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.CenterStart);
+                SlotH_EndStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndStart);
+                SlotH_StartEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartEnd);
+                SlotH_CenterEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.CenterEnd);
+                SlotH_EndEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndEnd);
             }
         }
         finally
@@ -252,22 +728,22 @@ public partial class OmniGlanceSettingsView : UserControl
     {
         if (_isInitializing || _isUpdatingUi) return;
 
-        bool isVert;
-        if (sender == VerticalModeRadio)
+        IslandOrientation newOrient;
+        if (sender == BoxModeRadio || BoxModeRadio.IsChecked == true)
         {
-            isVert = true;
+            newOrient = IslandOrientation.Box;
         }
-        else if (sender == HorizontalModeRadio)
+        else if (sender == VerticalModeRadio || VerticalModeRadio.IsChecked == true)
         {
-            isVert = false;
+            newOrient = IslandOrientation.Vertical;
         }
         else
         {
-            isVert = VerticalModeRadio.IsChecked == true;
+            newOrient = IslandOrientation.Horizontal;
         }
 
-        // 縦横切り替え: 各モードの前回保存位置（スロットまたはカスタム位置）が自動復元される
-        _module.Settings.Orientation = isVert ? IslandOrientation.Vertical : IslandOrientation.Horizontal;
+        // 表示モード切り替え: 各モードの前回保存位置（スロットまたはカスタム位置）が自動復元される
+        _module.Settings.Orientation = newOrient;
         _module.Settings.HasMigratedToSlots = true;
 
         UpdatePositionUi();
@@ -294,21 +770,21 @@ public partial class OmniGlanceSettingsView : UserControl
     {
         if (_isInitializing || _isUpdatingUi) return;
 
-        if (sender == SlotH_StartStart || sender == SlotV_StartStart)
+        if (sender == SlotH_StartStart || sender == SlotV_StartStart || sender == SlotB_StartStart)
             _module.Settings.PositionSlot = IslandPositionSlot.StartStart;
-        else if (sender == SlotH_CenterStart)
+        else if (sender == SlotH_CenterStart || sender == SlotB_CenterStart)
             _module.Settings.PositionSlot = IslandPositionSlot.CenterStart;
-        else if (sender == SlotH_EndStart || sender == SlotV_EndStart)
+        else if (sender == SlotH_EndStart || sender == SlotV_EndStart || sender == SlotB_EndStart)
             _module.Settings.PositionSlot = IslandPositionSlot.EndStart;
-        else if (sender == SlotH_StartEnd || sender == SlotV_StartEnd)
+        else if (sender == SlotH_StartEnd || sender == SlotV_StartEnd || sender == SlotB_StartEnd)
             _module.Settings.PositionSlot = IslandPositionSlot.StartEnd;
-        else if (sender == SlotH_CenterEnd)
+        else if (sender == SlotH_CenterEnd || sender == SlotB_CenterEnd)
             _module.Settings.PositionSlot = IslandPositionSlot.CenterEnd;
-        else if (sender == SlotH_EndEnd || sender == SlotV_EndEnd)
+        else if (sender == SlotH_EndEnd || sender == SlotV_EndEnd || sender == SlotB_EndEnd)
             _module.Settings.PositionSlot = IslandPositionSlot.EndEnd;
-        else if (sender == SlotV_StartCenter)
+        else if (sender == SlotV_StartCenter || sender == SlotB_StartCenter)
             _module.Settings.PositionSlot = IslandPositionSlot.StartCenter;
-        else if (sender == SlotV_EndCenter)
+        else if (sender == SlotV_EndCenter || sender == SlotB_EndCenter)
             _module.Settings.PositionSlot = IslandPositionSlot.EndCenter;
 
         _module.Settings.IsCustomPosition = false;
@@ -376,8 +852,26 @@ public partial class OmniGlanceSettingsView : UserControl
     private void OnShowClockChanged(object sender, RoutedEventArgs e)
     {
         if (_isInitializing) return;
-        _module.Settings.ShowClock = ShowClockSwitch.IsChecked ?? true;
+        bool isClockEnabled = ShowClockSwitch.IsChecked ?? true;
+        _module.Settings.ShowClock = isClockEnabled;
+        ClockSubOptionsPanel.Visibility = isClockEnabled ? Visibility.Visible : Visibility.Collapsed;
         Save();
+    }
+
+    private void OnShowSecondsChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _module.Settings.ShowSeconds = ShowSecondsSwitch.IsChecked ?? false;
+        Save();
+    }
+
+    private void OnOpenDateAndTimeSettingsClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("ms-settings:dateandtime") { UseShellExecute = true });
+        }
+        catch { }
     }
 
     private void OnShowPerfChanged(object sender, RoutedEventArgs e)
@@ -392,11 +886,16 @@ public partial class OmniGlanceSettingsView : UserControl
     private void OnPerfSubOptionChanged(object sender, RoutedEventArgs e)
     {
         if (_isInitializing) return;
+        bool prevPower = _module.Settings.ShowPowerUsage;
         _module.Settings.ShowCpuUsage = ShowCpuCheckBox.IsChecked ?? true;
         _module.Settings.ShowGpuUsage = ShowGpuCheckBox.IsChecked ?? true;
         _module.Settings.ShowRamUsage = ShowRamCheckBox.IsChecked ?? true;
         _module.Settings.ShowPowerUsage = ShowPowerCheckBox.IsChecked ?? true;
         Save();
+        if (!prevPower && _module.Settings.ShowPowerUsage)
+        {
+            SanmiToys.Core.Helpers.ElevationHelper.PromptElevationForAccurateSensors("OmniGlance");
+        }
     }
 
     private void UpdateBatterySubOptionsVisibility()
@@ -457,6 +956,13 @@ public partial class OmniGlanceSettingsView : UserControl
         Save();
     }
 
+    private void OnEnableChargingAlertChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _module.Settings.EnableChargingStateAlert = EnableChargingAlertSwitch.IsChecked ?? false;
+        Save();
+    }
+
     private void OnPulseAnimChanged(object sender, RoutedEventArgs e)
     {
         if (_isInitializing) return;
@@ -479,8 +985,13 @@ public partial class OmniGlanceSettingsView : UserControl
     private void OnEnableCpuTempAlertChanged(object sender, RoutedEventArgs e)
     {
         if (_isInitializing) return;
-        _module.Settings.EnableCpuTempAlert = EnableCpuTempAlertSwitch.IsChecked ?? true;
+        bool enabled = EnableCpuTempAlertSwitch.IsChecked ?? true;
+        _module.Settings.EnableCpuTempAlert = enabled;
         Save();
+        if (enabled)
+        {
+            SanmiToys.Core.Helpers.ElevationHelper.PromptElevationForAccurateSensors("OmniGlance");
+        }
     }
 
     private void OnCpuTempThresholdChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -495,8 +1006,13 @@ public partial class OmniGlanceSettingsView : UserControl
     private void OnEnableGpuTempAlertChanged(object sender, RoutedEventArgs e)
     {
         if (_isInitializing) return;
-        _module.Settings.EnableGpuTempAlert = EnableGpuTempAlertSwitch.IsChecked ?? true;
+        bool enabled = EnableGpuTempAlertSwitch.IsChecked ?? true;
+        _module.Settings.EnableGpuTempAlert = enabled;
         Save();
+        if (enabled)
+        {
+            SanmiToys.Core.Helpers.ElevationHelper.PromptElevationForAccurateSensors("OmniGlance");
+        }
     }
 
     private void OnGpuTempThresholdChanged(object sender, RoutedPropertyChangedEventArgs<double> e)

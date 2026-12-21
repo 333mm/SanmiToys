@@ -24,6 +24,9 @@
     <ProjectReference Include="..\..\src\Modules\SanmiToys.Modules.OmniGlance\SanmiToys.Modules.OmniGlance.csproj" />
     <ProjectReference Include="..\..\src\Modules\SanmiToys.Modules.SwiftVolume\SanmiToys.Modules.SwiftVolume.csproj" />
     <ProjectReference Include="..\..\src\Modules\SanmiToys.Modules.SnapTrans\SanmiToys.Modules.SnapTrans.csproj" />
+    <ProjectReference Include="..\..\src\Modules\SanmiToys.Modules.FocusDimmer\SanmiToys.Modules.FocusDimmer.csproj" />
+    <ProjectReference Include="..\..\src\Modules\SanmiToys.Modules.FluidDrag\SanmiToys.Modules.FluidDrag.csproj" />
+    <ProjectReference Include="..\..\src\SanmiToys.Host\SanmiToys.Host.csproj" />
   </ItemGroup>
 
 </Project>

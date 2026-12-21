@@ -15,14 +15,14 @@ public class DimmerEngine : IDisposable
     private readonly List<DimmerOverlay> _overlays;
     private readonly Func<FocusDimmerSettings> _settingsAccessor;
     private readonly DispatcherTimer _monitorTimer;
-    private readonly FocusDimmerNativeMethods.WinEventDelegate _winEventProc;
-    private IntPtr _hWinEventHook = IntPtr.Zero;
 
     private bool _isEnabled = true;
     private bool _isPaused = false;
     private IntPtr _lastForegroundWindow = IntPtr.Zero;
     private FocusDimmerNativeMethods.RECT _lastRectForMotion = new();
     private int _highSpeedFrames = 0;
+    private int _idleFrames = 0;
+    private long _lastZOrderCheckTicks = 0;
 
     public bool IsEnabled
     {
@@ -48,41 +48,35 @@ public class DimmerEngine : IDisposable
         _overlays = overlays;
         _settingsAccessor = settingsAccessor;
 
-        _winEventProc = OnWinEvent;
-
         _monitorTimer = new DispatcherTimer();
         _monitorTimer.Interval = TimeSpan.FromMilliseconds(100);
         _monitorTimer.Tick += MonitorTimer_Tick;
     }
 
+    private bool _isForegroundSubscribed;
+
     public void Start()
     {
         _monitorTimer.Start();
-        if (_hWinEventHook == IntPtr.Zero)
+        if (!_isForegroundSubscribed)
         {
-            _hWinEventHook = FocusDimmerNativeMethods.SetWinEventHook(
-                FocusDimmerNativeMethods.EVENT_SYSTEM_FOREGROUND,
-                FocusDimmerNativeMethods.EVENT_SYSTEM_FOREGROUND,
-                IntPtr.Zero,
-                _winEventProc,
-                0, 0,
-                FocusDimmerNativeMethods.WINEVENT_OUTOFCONTEXT | FocusDimmerNativeMethods.WINEVENT_SKIPOWNPROCESS
-            );
+            SanmiToys.Core.Services.ForegroundWindowMonitorService.Instance.Subscribe(OnSharedForegroundChanged);
+            _isForegroundSubscribed = true;
         }
     }
 
     public void Stop()
     {
         _monitorTimer.Stop();
-        if (_hWinEventHook != IntPtr.Zero)
+        if (_isForegroundSubscribed)
         {
-            FocusDimmerNativeMethods.UnhookWinEvent(_hWinEventHook);
-            _hWinEventHook = IntPtr.Zero;
+            SanmiToys.Core.Services.ForegroundWindowMonitorService.Instance.Unsubscribe(OnSharedForegroundChanged);
+            _isForegroundSubscribed = false;
         }
         foreach (var ov in _overlays) ov.SetVisibility(false);
     }
 
-    private void OnWinEvent(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
+    private void OnSharedForegroundChanged(IntPtr hwnd)
     {
         if (!_isEnabled || _isPaused) return;
 
@@ -128,6 +122,7 @@ public class DimmerEngine : IDisposable
             if (globalWindowChanged)
             {
                 _lastForegroundWindow = foregroundWindow;
+                _lastZOrderCheckTicks = Environment.TickCount64;
                 foreach (var overlay in _overlays)
                 {
                     overlay.EnsureZOrder();
@@ -135,11 +130,17 @@ public class DimmerEngine : IDisposable
             }
             else
             {
-                foreach (var overlay in _overlays)
+                // 静止アイドル時は毎Tick呼ぶのではなく、2.5秒に1回のみZオーダー健全性を検証
+                long nowTicks = Environment.TickCount64;
+                if (nowTicks - _lastZOrderCheckTicks > 2500)
                 {
-                    if (!overlay.IsBehindOverlaysAndTaskbar())
+                    _lastZOrderCheckTicks = nowTicks;
+                    foreach (var overlay in _overlays)
                     {
-                        overlay.EnsureZOrder();
+                        if (!overlay.IsBehindOverlaysAndTaskbar())
+                        {
+                            overlay.EnsureZOrder();
+                        }
                     }
                 }
             }
@@ -153,8 +154,10 @@ public class DimmerEngine : IDisposable
             {
                 if (allBottomMode)
                 {
-                    _monitorTimer.Interval = TimeSpan.FromMilliseconds(100);
+                    // 最背面デスクトップ減光モードは前面ウィンドウ追従が不要なため 500ms に緩和
+                    _monitorTimer.Interval = TimeSpan.FromMilliseconds(500);
                     _highSpeedFrames = 0;
+                    _idleFrames = 0;
                     isMoving = false;
                 }
                 else if (globalWindowChanged)
@@ -169,6 +172,7 @@ public class DimmerEngine : IDisposable
                         _lastRectForMotion = currentRect;
                     }
                     isMoving = false;
+                    _idleFrames = 0;
                     // ウィンドウ切り替え直後のフレームを 60fps で高速追従させてチラつきを完全解消
                     _monitorTimer.Interval = TimeSpan.FromMilliseconds(16);
                     _highSpeedFrames = 6;
@@ -182,6 +186,7 @@ public class DimmerEngine : IDisposable
                         if (!rawRect.Equals(_lastRectForMotion))
                         {
                             isMoving = true;
+                            _idleFrames = 0;
                             _lastRectForMotion = rawRect;
                             currentRect = rawRect;
                             // ドラッグ中の穴あけは 30fps に限定し、追従性と合成負荷を両立する。
@@ -197,10 +202,26 @@ public class DimmerEngine : IDisposable
                             }
                             else
                             {
-                                if (_monitorTimer.Interval.TotalMilliseconds < 120)
+                                _idleFrames++;
+                                // 静止状態の継続時間に応じてタイマーを段階的に緩和（適応型タイマー）
+                                // 切り替え時は WinEventHook で 0ms 即時検知されるため、間隔を伸ばしても応答性は損なわれない
+                                if (_idleFrames < 5)
                                 {
                                     _monitorTimer.Interval = TimeSpan.FromMilliseconds(120);
                                 }
+                                else if (_idleFrames < 15)
+                                {
+                                    _monitorTimer.Interval = TimeSpan.FromMilliseconds(250);
+                                }
+                                else if (_idleFrames < 30)
+                                {
+                                    _monitorTimer.Interval = TimeSpan.FromMilliseconds(500);
+                                }
+                                else
+                                {
+                                    _monitorTimer.Interval = TimeSpan.FromMilliseconds(800);
+                                }
+
                                 // 静止時はタイト枠で隙間なく吸い付き
                                 if (!FocusDimmerNativeMethods.GetTightWindowRect(foregroundWindow, out currentRect) || (currentRect.Right - currentRect.Left <= 0))
                                 {
@@ -276,19 +297,44 @@ public class DimmerEngine : IDisposable
         }
     }
 
+    private static DateTime _lastCaptureWindowScanUtc = DateTime.MinValue;
+    private static bool _cachedCaptureWindowActive;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, HashSet<string>> _ignoreListCache = new(StringComparer.Ordinal);
+    private readonly StringBuilder _sharedClassNameBuf = new(256);
+
     private static bool IsScreenCaptureActive(IntPtr foregroundHwnd)
     {
         if (IsScreenCaptureTool(foregroundHwnd)) return true;
 
+        var now = DateTime.UtcNow;
+        if ((now - _lastCaptureWindowScanUtc).TotalMilliseconds < 400)
+        {
+            return _cachedCaptureWindowActive;
+        }
+        _lastCaptureWindowScanUtc = now;
+
         IntPtr clipHwnd = FocusDimmerNativeMethods.FindWindow("ScreenClippingWindow", null);
-        if (clipHwnd != IntPtr.Zero && FocusDimmerNativeMethods.IsWindowVisible(clipHwnd)) return true;
+        if (clipHwnd != IntPtr.Zero && FocusDimmerNativeMethods.IsWindowVisible(clipHwnd))
+        {
+            _cachedCaptureWindowActive = true;
+            return true;
+        }
 
         IntPtr snippingHwnd = FocusDimmerNativeMethods.FindWindow(null, "Screen Snipping");
-        if (snippingHwnd != IntPtr.Zero && FocusDimmerNativeMethods.IsWindowVisible(snippingHwnd)) return true;
+        if (snippingHwnd != IntPtr.Zero && FocusDimmerNativeMethods.IsWindowVisible(snippingHwnd))
+        {
+            _cachedCaptureWindowActive = true;
+            return true;
+        }
 
         IntPtr snapTransHwnd = FocusDimmerNativeMethods.FindWindow(null, "Snipping...");
-        if (snapTransHwnd != IntPtr.Zero && FocusDimmerNativeMethods.IsWindowVisible(snapTransHwnd)) return true;
+        if (snapTransHwnd != IntPtr.Zero && FocusDimmerNativeMethods.IsWindowVisible(snapTransHwnd))
+        {
+            _cachedCaptureWindowActive = true;
+            return true;
+        }
 
+        _cachedCaptureWindowActive = false;
         return false;
     }
 
@@ -324,9 +370,9 @@ public class DimmerEngine : IDisposable
         }
         if (WindowHelper.IsMenuOrPopupEx(hwnd)) return false;
 
-        StringBuilder sb = new(256);
-        FocusDimmerNativeMethods.GetClassName(hwnd, sb, sb.Capacity);
-        string className = sb.ToString();
+        _sharedClassNameBuf.Clear();
+        FocusDimmerNativeMethods.GetClassName(hwnd, _sharedClassNameBuf, _sharedClassNameBuf.Capacity);
+        string className = _sharedClassNameBuf.ToString();
 
         if (className is "CiceroUIWndFrame" or "InputIndicator" or "MagUIClass") return true;
         if (className.Contains("SnapLayout")) return true;
@@ -354,12 +400,27 @@ public class DimmerEngine : IDisposable
         return procName is "shellexperiencehost" or "startmenuexperiencehost" or "searchhost";
     }
 
-    private static bool IsDesktopWindow(IntPtr hwnd)
+    private bool IsDesktopWindow(IntPtr hwnd)
     {
-        StringBuilder sb = new(256);
-        FocusDimmerNativeMethods.GetClassName(hwnd, sb, sb.Capacity);
-        string className = sb.ToString();
+        _sharedClassNameBuf.Clear();
+        FocusDimmerNativeMethods.GetClassName(hwnd, _sharedClassNameBuf, _sharedClassNameBuf.Capacity);
+        string className = _sharedClassNameBuf.ToString();
         return className is "Progman" or "WorkerW";
+    }
+
+    private static HashSet<string> GetParsedIgnoreSet(string? profileIgnore, string? globalIgnore)
+    {
+        string key = (profileIgnore ?? string.Empty) + "|" + (globalIgnore ?? string.Empty);
+        return _ignoreListCache.GetOrAdd(key, static combined =>
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var part in combined.Split([',', '|']))
+            {
+                string norm = part.Trim().ToLowerInvariant().Replace(".exe", "");
+                if (!string.IsNullOrEmpty(norm)) set.Add(norm);
+            }
+            return set;
+        });
     }
 
     private static bool CheckIfExcluded(IntPtr hwnd, MonitorProfile profile, FocusDimmerSettings settings)
@@ -368,11 +429,8 @@ public class DimmerEngine : IDisposable
         FocusDimmerNativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
         string procName = ProcessInfoHelper.GetProcessName(pid);
 
-        var list = (profile.IgnoreList + "," + settings.IgnoreList).Split(',')
-            .Select(x => x.Trim().ToLowerInvariant().Replace(".exe", ""))
-            .Where(x => !string.IsNullOrEmpty(x));
-
-        if (list.Contains(procName)) return true;
+        var ignoreSet = GetParsedIgnoreSet(profile.IgnoreList, settings.IgnoreList);
+        if (ignoreSet.Count > 0 && !string.IsNullOrEmpty(procName) && ignoreSet.Contains(procName)) return true;
 
         if (profile.ExcludeTopmost)
         {

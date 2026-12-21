@@ -7,15 +7,14 @@ using Xunit;
 namespace SanmiToys.Tests;
 
 /// <summary>
-/// OmniGlanceSoundPlayer の2連ビープ音（ピピッ）生成および再生テスト
+/// OmniGlanceSoundPlayer のモダンな2連ソフトグラスベル調警告チャイムの生成および再生テスト
 /// </summary>
 public class OmniGlanceSoundPlayerTests
 {
     [Fact]
-    public void GenerateDoubleBeepWav_ProducesValidRiffWaveHeader()
+    public void GenerateAlertChimeWav_ProducesValidRiffWaveHeader()
     {
-        // 1046Hz, 45ms beep, 35ms gap, 0.20 volume
-        byte[] wav = OmniGlanceSoundPlayer.GenerateDoubleBeepWav(1046, 45, 35, 0.20);
+        byte[] wav = OmniGlanceSoundPlayer.GenerateAlertChimeWav(698.46, 90, 35, 215, 0.28);
 
         Assert.NotNull(wav);
         Assert.True(wav.Length > 44, "WAV data must be larger than the 44-byte standard header");
@@ -23,108 +22,80 @@ public class OmniGlanceSoundPlayerTests
         using var ms = new MemoryStream(wav);
         using var br = new BinaryReader(ms);
 
-        // RIFF header
-        string riff = Encoding.ASCII.GetString(br.ReadBytes(4));
-        Assert.Equal("RIFF", riff);
-
-        int fileSizeMinus8 = br.ReadInt32();
-        Assert.Equal(wav.Length - 8, fileSizeMinus8);
-
-        string wave = Encoding.ASCII.GetString(br.ReadBytes(4));
-        Assert.Equal("WAVE", wave);
-
-        // fmt chunk
-        string fmt = Encoding.ASCII.GetString(br.ReadBytes(4));
-        Assert.Equal("fmt ", fmt);
-
-        int fmtChunkSize = br.ReadInt32();
-        Assert.Equal(16, fmtChunkSize);
-
-        short audioFormat = br.ReadInt16();
-        Assert.Equal(1, audioFormat); // PCM
-
-        short numChannels = br.ReadInt16();
-        Assert.Equal(1, numChannels); // Mono
-
-        int sampleRate = br.ReadInt32();
-        Assert.Equal(44100, sampleRate);
-
-        int byteRate = br.ReadInt32();
-        Assert.Equal(44100 * 2, byteRate);
-
-        short blockAlign = br.ReadInt16();
-        Assert.Equal(2, blockAlign);
-
-        short bitsPerSample = br.ReadInt16();
-        Assert.Equal(16, bitsPerSample);
-
-        // data chunk
-        string dataHeader = Encoding.ASCII.GetString(br.ReadBytes(4));
-        Assert.Equal("data", dataHeader);
-
-        int dataSize = br.ReadInt32();
-        Assert.Equal(wav.Length - 44, dataSize);
+        Assert.Equal("RIFF", Encoding.ASCII.GetString(br.ReadBytes(4)));
+        Assert.Equal(wav.Length - 8, br.ReadInt32());
+        Assert.Equal("WAVE", Encoding.ASCII.GetString(br.ReadBytes(4)));
+        Assert.Equal("fmt ", Encoding.ASCII.GetString(br.ReadBytes(4)));
+        Assert.Equal(16, br.ReadInt32());
+        Assert.Equal(1, br.ReadInt16());          // PCM
+        Assert.Equal(1, br.ReadInt16());          // Mono
+        Assert.Equal(44100, br.ReadInt32());      // SampleRate
+        Assert.Equal(44100 * 2, br.ReadInt32());  // ByteRate
+        Assert.Equal(2, br.ReadInt16());          // BlockAlign
+        Assert.Equal(16, br.ReadInt16());         // BitsPerSample
+        Assert.Equal("data", Encoding.ASCII.GetString(br.ReadBytes(4)));
+        Assert.Equal(wav.Length - 44, br.ReadInt32());
     }
 
     [Fact]
-    public void GenerateDoubleBeepWav_ContainsDistinctBeepsAndSilentGap()
+    public void GenerateAlertChimeWav_ContainsTwoSmoothPulsesAndSilentBreathGap()
     {
         const int sampleRate = 44100;
-        int beepMs = 45;
-        int gapMs = 35;
-        int beepSamples = (sampleRate * beepMs) / 1000;
+        const int pulse1Ms = 90;
+        const int gapMs = 35;
+        const int pulse2Ms = 215;
+
+        int pulse1Samples = (sampleRate * pulse1Ms) / 1000;
         int gapSamples = (sampleRate * gapMs) / 1000;
-        int totalExpectedSamples = (beepSamples * 2) + gapSamples;
+        int pulse2Samples = (sampleRate * pulse2Ms) / 1000;
+        int totalExpectedSamples = pulse1Samples + gapSamples + pulse2Samples;
 
-        byte[] wav = OmniGlanceSoundPlayer.GenerateDoubleBeepWav(1046, beepMs, gapMs, 0.20);
+        byte[] wav = OmniGlanceSoundPlayer.GenerateAlertChimeWav(698.46, pulse1Ms, gapMs, pulse2Ms, 0.28);
+        Assert.Equal(44 + (totalExpectedSamples * 2), wav.Length);
 
-        int totalBytes = 44 + (totalExpectedSamples * 2);
-        Assert.Equal(totalBytes, wav.Length);
-
-        // Read audio samples (16-bit signed PCM)
         short[] samples = new short[totalExpectedSamples];
         for (int i = 0; i < totalExpectedSamples; i++)
         {
             samples[i] = BitConverter.ToInt16(wav, 44 + (i * 2));
         }
 
-        // 1. Verify Beep 1 has audible energy (non-zero)
-        bool beep1HasSound = false;
-        for (int i = 0; i < beepSamples; i++)
-        {
-            if (Math.Abs(samples[i]) > 100)
-            {
-                beep1HasSound = true;
-                break;
-            }
-        }
-        Assert.True(beep1HasSound, "Beep 1 segment must have audible signal");
+        // 先頭・末尾のクリックノイズ防止チェック
+        Assert.True(Math.Abs(samples[0]) <= 10, "Pulse 1 must start smoothly near zero");
+        Assert.True(Math.Abs(samples[pulse1Samples - 1]) <= 10, "Pulse 1 must fade smoothly to zero before gap");
+        Assert.True(Math.Abs(samples[^1]) <= 10, "Pulse 2 must fade smoothly to zero at end");
 
-        // 2. Verify Gap is completely silent (all 0s)
-        int gapStart = beepSamples;
+        // 1打目に十分な可聴エネルギーがあり、クリッピングしないこと
+        int peak1 = 0;
+        for (int i = 0; i < pulse1Samples; i++)
+        {
+            int abs = Math.Abs(samples[i]);
+            if (abs > peak1) peak1 = abs;
+        }
+        Assert.True(peak1 > 2000, "Pulse 1 segment must be clearly audible");
+        Assert.True(peak1 < 32000, "Pulse 1 segment must not clip");
+
+        // 無音ブレス区間が完全な無音であること
+        int gapStart = pulse1Samples;
         for (int i = 0; i < gapSamples; i++)
         {
             Assert.Equal(0, samples[gapStart + i]);
         }
 
-        // 3. Verify Beep 2 has audible energy (non-zero)
-        int beep2Start = beepSamples + gapSamples;
-        bool beep2HasSound = false;
-        for (int i = 0; i < beepSamples; i++)
+        // 2打目に十分な可聴エネルギーがあり、クリッピングしないこと
+        int pulse2Start = pulse1Samples + gapSamples;
+        int peak2 = 0;
+        for (int i = 0; i < pulse2Samples; i++)
         {
-            if (Math.Abs(samples[beep2Start + i]) > 100)
-            {
-                beep2HasSound = true;
-                break;
-            }
+            int abs = Math.Abs(samples[pulse2Start + i]);
+            if (abs > peak2) peak2 = abs;
         }
-        Assert.True(beep2HasSound, "Beep 2 segment must have audible signal");
+        Assert.True(peak2 > 2000, "Pulse 2 segment must be clearly audible");
+        Assert.True(peak2 < 32000, "Pulse 2 segment must not clip");
     }
 
     [Fact]
     public void PlayAlertSound_ExecutesWithoutException()
     {
-        // winmm PlaySound (SND_ASYNC) should never throw
         var exception = Record.Exception(() => OmniGlanceSoundPlayer.PlayAlertSound());
         Assert.Null(exception);
     }

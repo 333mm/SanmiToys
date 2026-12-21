@@ -7,7 +7,8 @@ namespace SanmiToys.Modules.OmniGlance.Models;
 public enum IslandOrientation
 {
     Horizontal,
-    Vertical
+    Vertical,
+    Box
 }
 
 public enum IslandColorMode
@@ -17,11 +18,12 @@ public enum IslandColorMode
 }
 
 /// <summary>
-/// 縦・横モード共通の配置スロット。
+/// 縦・横・ボックスモード共通の配置スロット。
 /// Horizontal: StartStart=左上, CenterStart=上中央, EndStart=右上,
 ///             StartEnd=左下, CenterEnd=下中央, EndEnd=右下
 /// Vertical:   StartStart=左上, StartCenter=左中央, StartEnd=左下,
 ///             EndStart=右上,   EndCenter=右中央,   EndEnd=右下
+/// Box:        8方向すべてのスロットをフルサポート
 /// </summary>
 public enum IslandPositionSlot
 {
@@ -31,8 +33,8 @@ public enum IslandPositionSlot
     StartEnd,
     CenterEnd,
     EndEnd,
-    StartCenter, // 縦モードのみ使用
-    EndCenter    // 縦モードのみ使用
+    StartCenter,
+    EndCenter
 }
 
 public enum IslandPositionMode
@@ -52,13 +54,19 @@ public class OmniGlanceSettings
 {
     public bool IsEnabled { get; set; } = false;
 
+    /// <summary>
+    /// デスクトップ上のオーバーレイ（横・縦・ボックス）表示を有効化するかどうか。
+    /// タスクトレイ表示 (<see cref="EnableTrayIcons"/>) とは独立して ON/OFF 可能。
+    /// </summary>
+    public bool EnableOverlay { get; set; } = true;
+
     // --- 新配置体系 ---
     public IslandOrientation Orientation { get; set; } = IslandOrientation.Horizontal;
     public IslandColorMode ColorMode { get; set; } = IslandColorMode.Color;
     public bool ShowBadgeBackground { get; set; } = false;
     public bool HasMigratedToSlots { get; set; } = false; // 新体系マイグレーション完了フラグ
 
-    // --- 縦横それぞれの配置記憶 ---
+    // --- 縦・横・ボックスそれぞれの配置記憶 ---
     public IslandPositionSlot HorizontalPositionSlot { get; set; } = IslandPositionSlot.CenterStart;
     public bool HorizontalIsCustomPosition { get; set; } = false;
     public double HorizontalCustomLeft { get; set; } = -1;
@@ -69,56 +77,113 @@ public class OmniGlanceSettings
     public double VerticalCustomLeft { get; set; } = -1;
     public double VerticalCustomTop { get; set; } = -1;
 
+    public IslandPositionSlot BoxPositionSlot { get; set; } = IslandPositionSlot.EndStart;
+    public bool BoxIsCustomPosition { get; set; } = false;
+    public double BoxCustomLeft { get; set; } = -1;
+    public double BoxCustomTop { get; set; } = -1;
+
     // 現在の Orientation に応じたアクティブプロパティ
     [JsonIgnore]
     public IslandPositionSlot PositionSlot
     {
-        get => Orientation == IslandOrientation.Vertical ? VerticalPositionSlot : HorizontalPositionSlot;
+        get => Orientation switch
+        {
+            IslandOrientation.Vertical => VerticalPositionSlot,
+            IslandOrientation.Box => BoxPositionSlot,
+            _ => HorizontalPositionSlot
+        };
         set
         {
-            if (Orientation == IslandOrientation.Vertical)
-                VerticalPositionSlot = value;
-            else
-                HorizontalPositionSlot = value;
+            switch (Orientation)
+            {
+                case IslandOrientation.Vertical:
+                    VerticalPositionSlot = value;
+                    break;
+                case IslandOrientation.Box:
+                    BoxPositionSlot = value;
+                    break;
+                default:
+                    HorizontalPositionSlot = value;
+                    break;
+            }
         }
     }
 
     [JsonIgnore]
     public bool IsCustomPosition
     {
-        get => Orientation == IslandOrientation.Vertical ? VerticalIsCustomPosition : HorizontalIsCustomPosition;
+        get => Orientation switch
+        {
+            IslandOrientation.Vertical => VerticalIsCustomPosition,
+            IslandOrientation.Box => BoxIsCustomPosition,
+            _ => HorizontalIsCustomPosition
+        };
         set
         {
-            if (Orientation == IslandOrientation.Vertical)
-                VerticalIsCustomPosition = value;
-            else
-                HorizontalIsCustomPosition = value;
+            switch (Orientation)
+            {
+                case IslandOrientation.Vertical:
+                    VerticalIsCustomPosition = value;
+                    break;
+                case IslandOrientation.Box:
+                    BoxIsCustomPosition = value;
+                    break;
+                default:
+                    HorizontalIsCustomPosition = value;
+                    break;
+            }
         }
     }
 
     [JsonIgnore]
     public double CustomLeft
     {
-        get => Orientation == IslandOrientation.Vertical ? VerticalCustomLeft : HorizontalCustomLeft;
+        get => Orientation switch
+        {
+            IslandOrientation.Vertical => VerticalCustomLeft,
+            IslandOrientation.Box => BoxCustomLeft,
+            _ => HorizontalCustomLeft
+        };
         set
         {
-            if (Orientation == IslandOrientation.Vertical)
-                VerticalCustomLeft = value;
-            else
-                HorizontalCustomLeft = value;
+            switch (Orientation)
+            {
+                case IslandOrientation.Vertical:
+                    VerticalCustomLeft = value;
+                    break;
+                case IslandOrientation.Box:
+                    BoxCustomLeft = value;
+                    break;
+                default:
+                    HorizontalCustomLeft = value;
+                    break;
+            }
         }
     }
 
     [JsonIgnore]
     public double CustomTop
     {
-        get => Orientation == IslandOrientation.Vertical ? VerticalCustomTop : HorizontalCustomTop;
+        get => Orientation switch
+        {
+            IslandOrientation.Vertical => VerticalCustomTop,
+            IslandOrientation.Box => BoxCustomTop,
+            _ => HorizontalCustomTop
+        };
         set
         {
-            if (Orientation == IslandOrientation.Vertical)
-                VerticalCustomTop = value;
-            else
-                HorizontalCustomTop = value;
+            switch (Orientation)
+            {
+                case IslandOrientation.Vertical:
+                    VerticalCustomTop = value;
+                    break;
+                case IslandOrientation.Box:
+                    BoxCustomTop = value;
+                    break;
+                default:
+                    HorizontalCustomTop = value;
+                    break;
+            }
         }
     }
 
@@ -154,6 +219,7 @@ public class OmniGlanceSettings
     public bool IsClickThrough { get; set; } = false;
     public bool AutoExpandOnHover { get; set; } = false;
     public bool ShowClock { get; set; } = true;
+    public bool ShowSeconds { get; set; } = false;
     public bool ShowPerformance { get; set; } = true;
     public bool ShowCpuUsage { get; set; } = true;
     public bool ShowGpuUsage { get; set; } = true;
@@ -163,6 +229,25 @@ public class OmniGlanceSettings
     public List<string> DisabledDeviceIds { get; set; } = new();
     public int LowBatteryThreshold { get; set; } = 20;
     public int CriticalBatteryThreshold { get; set; } = 10;
+
+    private bool? _enableChargingStateAlert;
+
+    /// <summary>
+    /// 各デバイスの充電開始・充電終了時にアラート通知を表示するかどうか。
+    /// 未設定（デフォルト）の場合は、オーバーレイまたはタスクトレイでバッテリー表示が ON のとき自動的に ON になります。
+    /// </summary>
+    public bool EnableChargingStateAlert
+    {
+        get => _enableChargingStateAlert ?? IsBatteryDisplayEnabled();
+        set => _enableChargingStateAlert = value;
+    }
+
+    /// <summary>
+    /// オーバーレイまたはタスクトレイのいずれかでバッテリー表示が有効かどうかを返します。
+    /// </summary>
+    public bool IsBatteryDisplayEnabled()
+        => (EnableOverlay && ShowBattery) || (EnableTrayIcons && TrayShowBattery);
+
     public bool EnablePulseAnimation { get; set; } = false;
     public bool EnableDemoDevices { get; set; } = false;
 
@@ -198,4 +283,35 @@ public class OmniGlanceSettings
     public string ICloudCalendarUrl { get; set; } = string.Empty;
     public string ICloudCalendarName { get; set; } = "iCloud カレンダー";
     public bool ICloudSyncEnabled { get; set; } = false;
+
+    // タスクトレイアイコン表示モード（本体OFFでも単独使用可能）
+    public bool EnableTrayIcons { get; set; } = false;
+    public bool TrayShowCpuUsage { get; set; } = true;
+    public bool TrayShowCpuTemp { get; set; } = true;
+    public bool TrayShowGpuUsage { get; set; } = false;
+    public bool TrayShowGpuTemp { get; set; } = false;
+    public bool TrayShowRamUsage { get; set; } = true;
+    public bool TrayShowPowerUsage { get; set; } = false;
+    public bool TrayShowBattery { get; set; } = true;
+    public List<string> TrayHiddenBatteryIds { get; set; } = new();
+    public List<string> TrayItemOrder { get; set; } = new()
+    {
+        "CpuUsage",
+        "CpuTemp",
+        "GpuUsage",
+        "GpuTemp",
+        "RamUsage",
+        "PowerUsage",
+        "Battery"
+    };
+
+    /// <summary>
+    /// タスクトレイグラフポップアップのパフォーマンス指標（温度・使用率・RAM・電力）用表示レンジ（"1m" / "15m" / "1h"）。
+    /// </summary>
+    public string TrayGraphPerfRange { get; set; } = "1m";
+
+    /// <summary>
+    /// タスクトレイグラフポップアップのバッテリー残量用表示レンジ（"1h" / "6h" / "24h"）。
+    /// </summary>
+    public string TrayGraphBatteryRange { get; set; } = "1h";
 }

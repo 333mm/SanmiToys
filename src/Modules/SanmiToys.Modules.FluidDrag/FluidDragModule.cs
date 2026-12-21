@@ -27,7 +27,6 @@ public class FluidDragModule : IToyModule
             {
                 _settings.IsEnabled = value;
                 _settingsService.SetModuleSettings(Id, _settings);
-                _settingsService.SetModuleEnabled(Id, value);
                 if (value) Start(); else Stop();
             }
         }

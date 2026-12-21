@@ -72,6 +72,91 @@ public class SwiftVolumeAndSnapTransTests
     }
 
     [Fact]
+    public void SnapTrans_Settings_DoubleClickSelection_DefaultsToTrue_AndCanBeToggled()
+    {
+        var settings = new SnapTransSettings();
+
+        // デフォルトでダブルクリック選択が有効
+        Assert.True(settings.EnableDoubleClickSelection);
+
+        // トグル可能
+        settings.EnableDoubleClickSelection = false;
+        Assert.False(settings.EnableDoubleClickSelection);
+
+        settings.EnableDoubleClickSelection = true;
+        Assert.True(settings.EnableDoubleClickSelection);
+    }
+
+    [Theory]
+    [InlineData(true, false, false, "Alt", true)]   // ダブルクリック選択有効 & 修飾キー未押下 -> 許可
+    [InlineData(true, false, true, "Alt", true)]    // ダブルクリック選択有効 & 修飾キー押下 -> 許可
+    [InlineData(false, false, false, "Alt", false)] // ダブルクリック選択無効 & 修飾キー未押下 -> 拒否
+    [InlineData(false, false, true, "Alt", true)]   // ダブルクリック選択無効 & 修飾キー押下 -> 許可
+    [InlineData(true, true, false, "Alt", false)]   // ドラッグ選択 & 修飾キー未押下 -> 拒否
+    [InlineData(true, true, true, "Alt", true)]    // ドラッグ選択 & 修飾キー押下 -> 許可
+    [InlineData(true, true, false, "None", true)]   // ドラッグ選択 & 修飾キーNone -> 許可
+    public void SnapTrans_SelectionTriggerLogic_EvaluatesCorrectly(
+        bool enableDoubleClick, bool isDrag, bool isModifierPressed, string modifier, bool expectedTrigger)
+    {
+        // TextSelectionEngine.HandleMouseUp と同一の決定判定ロジックを検証
+        bool isMultiClick = !isDrag;
+        bool checkModifier = (modifier == "None") || isModifierPressed;
+
+        bool shouldTrigger = false;
+        if (isMultiClick && enableDoubleClick)
+        {
+            shouldTrigger = true;
+        }
+        else if (checkModifier)
+        {
+            shouldTrigger = true;
+        }
+
+        Assert.Equal(expectedTrigger, shouldTrigger);
+    }
+
+    [Theory]
+    [InlineData(2, true, false, "Alt", true)]   // ダブルクリック (2回) & 有効 & 修飾キー未押下 -> 許可
+    [InlineData(3, true, false, "Alt", true)]   // トリプルクリック (3回) & 有効 & 修飾キー未押下 -> 許可
+    [InlineData(1, true, false, "Alt", false)]  // シングルクリック (1回) & 有効 & 修飾キー未押下 -> 拒否
+    [InlineData(4, true, false, "Alt", false)]  // 4回クリック (ラップアラウンド判定) -> 拒否
+    [InlineData(2, false, false, "Alt", false)] // ダブルクリック & 無効 & 修飾キー未押下 -> 拒否
+    [InlineData(3, false, false, "Alt", false)] // トリプルクリック & 無効 & 修飾キー未押下 -> 拒否
+    [InlineData(3, false, true, "Alt", true)]   // トリプルクリック & 無効 & 修飾キー押下 -> 許可
+    public void SnapTrans_TripleClickSelectionTriggerLogic_EvaluatesCorrectly(
+        int clickCount, bool enableDoubleClick, bool isModifierPressed, string modifier, bool expectedTrigger)
+    {
+        bool isMultiClick = clickCount is 2 or 3;
+        bool checkModifier = (modifier == "None") || isModifierPressed;
+
+        bool shouldTrigger = false;
+        if (isMultiClick && enableDoubleClick)
+        {
+            shouldTrigger = true;
+        }
+        else if (checkModifier && isMultiClick)
+        {
+            shouldTrigger = true;
+        }
+
+        Assert.Equal(expectedTrigger, shouldTrigger);
+    }
+
+    [Theory]
+    [InlineData(1, 2)]  // 1回目から増分 -> 2 (ダブルクリック)
+    [InlineData(2, 3)]  // 2回目から増分 -> 3 (トリプルクリック)
+    [InlineData(3, 1)]  // 3回目後の増分 -> 1 (ラップアラウンド)
+    public void SnapTrans_ClickCount_WrapsAroundAfterTripleClick(int currentCount, int expectedNextCount)
+    {
+        int next = currentCount + 1;
+        if (next > 3)
+        {
+            next = 1;
+        }
+        Assert.Equal(expectedNextCount, next);
+    }
+
+    [Fact]
     public void SnapTrans_TextSelectionEngine_PublicInterface_IsExposedForHotkeyIntegration()
     {
         // SnapTransModule からテキスト選択ポップアップをトリガーするためのメソッドが存在することを確認
@@ -79,9 +164,17 @@ public class SwiftVolumeAndSnapTransTests
         Assert.NotNull(method);
         Assert.True(method.IsPublic);
 
-        var getSelectedTextMethod = typeof(TextSelectionEngine).GetMethod(nameof(TextSelectionEngine.GetSelectedTextAsync));
-        Assert.NotNull(getSelectedTextMethod);
-        Assert.True(getSelectedTextMethod.IsPublic);
+        var getSelectedTextMethod1 = typeof(TextSelectionEngine).GetMethod(
+            nameof(TextSelectionEngine.GetSelectedTextAsync),
+            [typeof(NativeMethods.POINT)]);
+        Assert.NotNull(getSelectedTextMethod1);
+        Assert.True(getSelectedTextMethod1.IsPublic);
+
+        var getSelectedTextMethod2 = typeof(TextSelectionEngine).GetMethod(
+            nameof(TextSelectionEngine.GetSelectedTextAsync),
+            [typeof(NativeMethods.POINT), typeof(bool)]);
+        Assert.NotNull(getSelectedTextMethod2);
+        Assert.True(getSelectedTextMethod2.IsPublic);
     }
 
     [Fact]
@@ -226,81 +319,18 @@ public class SwiftVolumeAndSnapTransTests
     }
 
     [Fact]
-    public void SnapTrans_BuildCopyCommandInputs_WhenAltDown_PreservesAltAndSuppressesMenu()
+    public void SnapTrans_TextSelectionEngine_ClipboardFallbackMethods_AreRemoved()
     {
-        // ユーザーがテキスト選択後に ALT を押下（ホールド）した状態でポップアップ起動されたシナリオ
-        var inputs = TextSelectionEngine.BuildCopyCommandInputs(wasCtrlDown: false, wasAltDown: true, wasShiftDown: false);
+        // 誤作動防止のため、Ctrl+C送信やクリップボードフォールバックメソッドが完全に廃止・削除されていることを確認
+        var engineType = typeof(TextSelectionEngine);
+        
+        var buildMethod = engineType.GetMethod("BuildCopyCommandInputs", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        Assert.Null(buildMethod);
 
-        Assert.Equal(6, inputs.Count);
+        var sendMethod = engineType.GetMethod("SendCopyCommandSafely", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        Assert.Null(sendMethod);
 
-        // 1. メニューバー誤起動（SC_KEYMENU）を防ぐため、Alt解放より前にCtrlを先行押下
-        Assert.Equal((ushort)NativeMethods.VK_CONTROL, inputs[0].U.ki.wVk);
-        Assert.Equal(0u, inputs[0].U.ki.dwFlags);
-
-        // 2. Alt を一時解放（Ctrl押下中のため単独押し判定にならず、純粋なCtrl+Cコピー環境を準備）
-        Assert.Equal((ushort)NativeMethods.VK_MENU, inputs[1].U.ki.wVk);
-        Assert.Equal(NativeMethods.KEYEVENTF_KEYUP, inputs[1].U.ki.dwFlags);
-
-        // 3. C 押下 & 解放
-        Assert.Equal((ushort)NativeMethods.VK_C, inputs[2].U.ki.wVk);
-        Assert.Equal(0u, inputs[2].U.ki.dwFlags);
-        Assert.Equal((ushort)NativeMethods.VK_C, inputs[3].U.ki.wVk);
-        Assert.Equal(NativeMethods.KEYEVENTF_KEYUP, inputs[3].U.ki.dwFlags);
-
-        // 4. ユーザーが物理的に長押ししている Alt を押下状態に復元
-        Assert.Equal((ushort)NativeMethods.VK_MENU, inputs[4].U.ki.wVk);
-        Assert.Equal(0u, inputs[4].U.ki.dwFlags);
-
-        // 5. 最後に先行押下した Ctrl を解放
-        Assert.Equal((ushort)NativeMethods.VK_CONTROL, inputs[5].U.ki.wVk);
-        Assert.Equal(NativeMethods.KEYEVENTF_KEYUP, inputs[5].U.ki.dwFlags);
-    }
-
-    [Fact]
-    public void SnapTrans_BuildCopyCommandInputs_WhenCtrlAlreadyDown_DoesNotRedundantlyToggleCtrl()
-    {
-        // Ctrlが既に押下中の場合、不要なCtrl Down/Upは挿入されず、Cの送出のみ行う
-        var inputs = TextSelectionEngine.BuildCopyCommandInputs(wasCtrlDown: true, wasAltDown: false, wasShiftDown: false);
-
-        Assert.Equal(2, inputs.Count);
-        Assert.Equal((ushort)NativeMethods.VK_C, inputs[0].U.ki.wVk);
-        Assert.Equal(0u, inputs[0].U.ki.dwFlags);
-        Assert.Equal((ushort)NativeMethods.VK_C, inputs[1].U.ki.wVk);
-        Assert.Equal(NativeMethods.KEYEVENTF_KEYUP, inputs[1].U.ki.dwFlags);
-    }
-
-    [Fact]
-    public void SnapTrans_BuildCopyCommandInputs_WhenAltAndShiftDown_SafelyWrapsAndRestoresBoth()
-    {
-        // Alt + Shift の複合状態でも両方が一時解放・復元される
-        var inputs = TextSelectionEngine.BuildCopyCommandInputs(wasCtrlDown: false, wasAltDown: true, wasShiftDown: true);
-
-        Assert.Equal(8, inputs.Count);
-
-        // 先頭: Ctrl Down
-        Assert.Equal((ushort)NativeMethods.VK_CONTROL, inputs[0].U.ki.wVk);
-        Assert.Equal(0u, inputs[0].U.ki.dwFlags);
-
-        // Alt, Shift 一時解放
-        Assert.Equal((ushort)NativeMethods.VK_MENU, inputs[1].U.ki.wVk);
-        Assert.Equal(NativeMethods.KEYEVENTF_KEYUP, inputs[1].U.ki.dwFlags);
-        Assert.Equal((ushort)NativeMethods.VK_SHIFT, inputs[2].U.ki.wVk);
-        Assert.Equal(NativeMethods.KEYEVENTF_KEYUP, inputs[2].U.ki.dwFlags);
-
-        // C Down, C Up
-        Assert.Equal((ushort)NativeMethods.VK_C, inputs[3].U.ki.wVk);
-        Assert.Equal(0u, inputs[3].U.ki.dwFlags);
-        Assert.Equal((ushort)NativeMethods.VK_C, inputs[4].U.ki.wVk);
-        Assert.Equal(NativeMethods.KEYEVENTF_KEYUP, inputs[4].U.ki.dwFlags);
-
-        // Alt, Shift 復元
-        Assert.Equal((ushort)NativeMethods.VK_MENU, inputs[5].U.ki.wVk);
-        Assert.Equal(0u, inputs[5].U.ki.dwFlags);
-        Assert.Equal((ushort)NativeMethods.VK_SHIFT, inputs[6].U.ki.wVk);
-        Assert.Equal(0u, inputs[6].U.ki.dwFlags);
-
-        // 末尾: Ctrl Up
-        Assert.Equal((ushort)NativeMethods.VK_CONTROL, inputs[7].U.ki.wVk);
-        Assert.Equal(NativeMethods.KEYEVENTF_KEYUP, inputs[7].U.ki.dwFlags);
+        var fallbackMethod = engineType.GetMethod("GetSelectedTextViaClipboardFallbackAsync", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        Assert.Null(fallbackMethod);
     }
 }

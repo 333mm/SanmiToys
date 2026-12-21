@@ -16,6 +16,13 @@ public partial class SupportWindow : FluentWindow
     public SupportWindow()
     {
         InitializeComponent();
+        Loaded += (_, _) =>
+        {
+            if (Content is UIElement root)
+            {
+                SanmiToys.Core.Helpers.UiAnimationHelper.AnimateEntrance(root, offsetY: 10, fromScale: 0.95, durationMs: 220);
+            }
+        };
     }
 
     protected override void OnSourceInitialized(EventArgs e)

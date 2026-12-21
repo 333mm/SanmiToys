@@ -16,6 +16,8 @@ public class LogitechHidBatteryProvider : IBatteryProvider
 {
     private const ushort LOGITECH_VID = 0x046D;
     private const string PROP_BATTERY_PERCENTAGE = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2";
+    private const long GHubMissingBackoffMs = 5 * 60 * 1000; // G HUB 未起動時は 5 分間リトライを抑制
+    private long _ghubSkipUntilTicks;
 
     public string ProviderName => "LogitechHid";
 
@@ -24,30 +26,36 @@ public class LogitechHidBatteryProvider : IBatteryProvider
         var result = new List<DeviceBatteryInfo>();
 
         // 1. 最優先: G HUB リアルタイム WebSocket API (ws://localhost:9010)
-        // G HUB が稼働していれば、数ミリ秒で最も正確なリアルタイムバッテリー残量・充電状態が取得可能
-        try
+        // 未導入・未起動時はバックオフして不要な TCP 接続失敗とソケット確保を繰り返さない
+        long nowTicks = Environment.TickCount64;
+        if (nowTicks >= Interlocked.Read(ref _ghubSkipUntilTicks))
         {
-            var wsDevices = await QueryGHubWebSocketAsync(settings);
-            if (wsDevices.Count > 0)
+            try
             {
-                return wsDevices;
+                var (connected, wsDevices) = await QueryGHubWebSocketAsync(settings).ConfigureAwait(false);
+                if (connected)
+                {
+                    Interlocked.Exchange(ref _ghubSkipUntilTicks, 0);
+                    if (wsDevices.Count > 0)
+                    {
+                        return wsDevices;
+                    }
+                }
+                else
+                {
+                    Interlocked.Exchange(ref _ghubSkipUntilTicks, nowTicks + GHubMissingBackoffMs);
+                }
+            }
+            catch
+            {
+                Interlocked.Exchange(ref _ghubSkipUntilTicks, nowTicks + GHubMissingBackoffMs);
             }
         }
-        catch { }
 
-        // 2. フォールバック: Windows DeviceInformation プロパティバッグからのクエリ
+        // 2. フォールバック: 共有 HID スナップショットから Logitech デバイスを抽出（WinRT クエリ重複を防止）
         try
         {
-            string[] requestedProperties = new[]
-            {
-                PROP_BATTERY_PERCENTAGE,
-                "System.ItemNameDisplay",
-                "System.Devices.Aep.IsConnected",
-                "System.Devices.DeviceManufacturer"
-            };
-
-            string aqsFilter = "System.Devices.InterfaceClassGuid:=\"{4D1E55B2-F16F-11CF-88CB-001111000030}\""; // HID GUID
-            var devices = await DeviceInformation.FindAllAsync(aqsFilter, requestedProperties).AsTask();
+            var devices = await SharedHidSnapshot.GetHidDevicesAsync().ConfigureAwait(false);
 
             foreach (var dev in devices)
             {
@@ -104,9 +112,10 @@ public class LogitechHidBatteryProvider : IBatteryProvider
     /// G HUB のローカル WebSocket (ws://localhost:9010) に問い合わせて
     /// リアルタイムのデバイス一覧と正確なバッテリー残量・充電状態を取得する
     /// </summary>
-    private static async Task<List<DeviceBatteryInfo>> QueryGHubWebSocketAsync(OmniGlanceSettings settings)
+    private static async Task<(bool Connected, List<DeviceBatteryInfo> Devices)> QueryGHubWebSocketAsync(OmniGlanceSettings settings)
     {
         var devices = new List<DeviceBatteryInfo>();
+        bool connected = false;
 
         using var ws = new ClientWebSocket();
         ws.Options.SetRequestHeader("Origin", "file://");
@@ -117,19 +126,20 @@ public class LogitechHidBatteryProvider : IBatteryProvider
         try
         {
             await ws.ConnectAsync(new Uri("ws://localhost:9010"), cts.Token);
-            if (ws.State != WebSocketState.Open) return devices;
+            if (ws.State != WebSocketState.Open) return (false, devices);
+            connected = true;
 
             // 1. デバイス一覧を要求
             await SendWsMessageAsync(ws, "{\"verb\":\"GET\",\"path\":\"/devices/list\"}", cts.Token);
 
             var listMsg = await ReceiveWsMessageMatchingAsync(ws, m => m.Contains("/devices/list"), cts.Token);
-            if (string.IsNullOrEmpty(listMsg)) return devices;
+            if (string.IsNullOrEmpty(listMsg)) return (connected, devices);
 
             using var listDoc = JsonDocument.Parse(listMsg);
             if (!listDoc.RootElement.TryGetProperty("payload", out var payloadElem) ||
                 !payloadElem.TryGetProperty("deviceInfos", out var infosElem))
             {
-                return devices;
+                return (connected, devices);
             }
 
             foreach (var item in infosElem.EnumerateArray())
@@ -180,7 +190,7 @@ public class LogitechHidBatteryProvider : IBatteryProvider
         }
         catch { }
 
-        return devices;
+        return (connected, devices);
     }
 
     private static async Task SendWsMessageAsync(ClientWebSocket ws, string message, CancellationToken ct)

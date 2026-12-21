@@ -147,7 +147,7 @@
                                        TargetPageType="{x:Type views:OmniGlancePage}"/>
             </ui:NavigationView.MenuItems>
 
-            <ui:NavigationView.FooterMenuItems>
+            <ui:NavigationView.PaneFooter>
                 <Border x:Name="UpdateBadgeContainer"
                         Margin="8,4,8,6"
                         Visibility="Collapsed">
@@ -169,9 +169,14 @@
                         </Grid>
                     </ui:Button>
                 </Border>
-                <ui:NavigationViewItem Content="{loc:Loc Nav_GeneralSettings}" 
+            </ui:NavigationView.PaneFooter>
+
+            <ui:NavigationView.FooterMenuItems>
+                <ui:NavigationViewItem x:Name="GeneralSettingsNavItem"
+                                       Content="{loc:Loc Nav_GeneralSettings}" 
                                        Icon="{ui:SymbolIcon Settings24}" 
-                                       TargetPageType="{x:Type views:GeneralSettingsPage}"/>
+                                       TargetPageType="{x:Type views:GeneralSettingsPage}"
+                                       Click="OnGeneralSettingsNavClicked"/>
             </ui:NavigationView.FooterMenuItems>
         </ui:NavigationView>
     </Grid>

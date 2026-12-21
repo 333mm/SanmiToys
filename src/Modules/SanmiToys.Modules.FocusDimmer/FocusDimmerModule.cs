@@ -31,7 +31,6 @@ public class FocusDimmerModule : IToyModule
             {
                 _settings.IsEnabled = value;
                 _settingsService.SetModuleSettings(Id, _settings);
-                _settingsService.SetModuleEnabled(Id, value);
                 if (value) Start(); else Stop();
             }
         }
@@ -56,14 +55,38 @@ public class FocusDimmerModule : IToyModule
         return Task.CompletedTask;
     }
 
+    private bool _systemEventsSubscribed;
+
     private void SubscribeSystemEvents()
     {
+        if (_systemEventsSubscribed) return;
         try
         {
             Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+            _systemEventsSubscribed = true;
+
+            if (System.Windows.Application.Current != null)
+            {
+                System.Windows.Application.Current.Exit += OnApplicationExit;
+            }
         }
         catch { }
+    }
+
+    private void OnApplicationExit(object? sender, System.Windows.ExitEventArgs e)
+    {
+        if (_systemEventsSubscribed)
+        {
+            try
+            {
+                Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+                Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+            }
+            catch { }
+            _systemEventsSubscribed = false;
+        }
+        Stop();
     }
 
     private void OnPowerModeChanged(object sender, Microsoft.Win32.PowerModeChangedEventArgs e)
@@ -87,6 +110,7 @@ public class FocusDimmerModule : IToyModule
                     if (_engine != null)
                     {
                         _engine.Stop();
+                        _engine.Dispose();
                         _engine = new DimmerEngine(_overlays, () => _settings);
                         _engine.IsEnabled = true;
                         _engine.Start();

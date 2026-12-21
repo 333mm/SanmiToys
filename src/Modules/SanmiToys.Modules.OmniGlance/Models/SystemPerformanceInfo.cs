@@ -3,6 +3,16 @@ using System.Runtime.CompilerServices;
 
 namespace SanmiToys.Modules.OmniGlance.Models;
 
+/// <summary>
+/// 温度センサーの取得元種別を表します。
+/// </summary>
+public enum TemperatureSensorSource
+{
+    Estimated,
+    Acpi,
+    Hardware
+}
+
 public class SystemPerformanceInfo : INotifyPropertyChanged
 {
     private double _cpuUsage;
@@ -129,6 +139,39 @@ public class SystemPerformanceInfo : INotifyPropertyChanged
 
     private double _cpuTemperature = 40.0;
     private double _gpuTemperature = 40.0;
+    private TemperatureSensorSource _cpuTempSource = TemperatureSensorSource.Estimated;
+    private TemperatureSensorSource _gpuTempSource = TemperatureSensorSource.Estimated;
+
+    public TemperatureSensorSource CpuTempSource
+    {
+        get => _cpuTempSource;
+        set
+        {
+            if (_cpuTempSource != value)
+            {
+                _cpuTempSource = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsCpuTempEstimated));
+            }
+        }
+    }
+
+    public TemperatureSensorSource GpuTempSource
+    {
+        get => _gpuTempSource;
+        set
+        {
+            if (_gpuTempSource != value)
+            {
+                _gpuTempSource = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsGpuTempEstimated));
+            }
+        }
+    }
+
+    public bool IsCpuTempEstimated => _cpuTempSource == TemperatureSensorSource.Estimated;
+    public bool IsGpuTempEstimated => _gpuTempSource == TemperatureSensorSource.Estimated;
 
     public double CpuTemperature
     {

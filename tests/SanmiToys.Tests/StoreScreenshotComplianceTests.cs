@@ -10,6 +10,7 @@ namespace SanmiToys.Tests;
 /// Microsoft Store ポリシー 10.1.1.3 (Inaccurate Representation) に準拠した
 /// ストア掲載用スクリーンショットの規格・アセット整合性を検証するテスト。
 /// </summary>
+[Collection("Localization")]
 public class StoreScreenshotComplianceTests
 {
     private static readonly string[] RequiredScreenshots =
@@ -103,14 +104,22 @@ public class StoreScreenshotComplianceTests
     public void Localization_EnglishStringsForStoreModules_MustBeAvailable()
     {
         var loc = LocalizationService.Instance;
-        loc.CurrentLanguageCode = "en";
+        string originalLang = loc.CurrentLanguageCode;
+        try
+        {
+            loc.SetTemporaryLanguage("en");
 
-        Assert.Equal("en", loc.EffectiveLanguageCode);
-        Assert.False(string.IsNullOrWhiteSpace(loc["Nav_Dashboard"]));
-        Assert.False(string.IsNullOrWhiteSpace(loc["Nav_FluidDrag"]));
-        Assert.False(string.IsNullOrWhiteSpace(loc["Nav_FocusDimmer"]));
-        Assert.False(string.IsNullOrWhiteSpace(loc["Nav_SnapTrans"]));
-        Assert.False(string.IsNullOrWhiteSpace(loc["Nav_SwiftVolume"]));
-        Assert.False(string.IsNullOrWhiteSpace(loc["Nav_OmniGlance"]));
+            Assert.Equal("en", loc.EffectiveLanguageCode);
+            Assert.False(string.IsNullOrWhiteSpace(loc["Nav_Dashboard"]));
+            Assert.False(string.IsNullOrWhiteSpace(loc["Nav_FluidDrag"]));
+            Assert.False(string.IsNullOrWhiteSpace(loc["Nav_FocusDimmer"]));
+            Assert.False(string.IsNullOrWhiteSpace(loc["Nav_SnapTrans"]));
+            Assert.False(string.IsNullOrWhiteSpace(loc["Nav_SwiftVolume"]));
+            Assert.False(string.IsNullOrWhiteSpace(loc["Nav_OmniGlance"]));
+        }
+        finally
+        {
+            loc.SetTemporaryLanguage(originalLang);
+        }
     }
 }

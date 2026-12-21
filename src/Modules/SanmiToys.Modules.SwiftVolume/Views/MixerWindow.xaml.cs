@@ -51,6 +51,9 @@ public partial class MixerWindow : Window
 
     private float _smoothedOutputPeak = 0f;
     private float _smoothedInputPeak = 0f;
+    private volatile float _latestOutputRawPeak = 0f;
+    private volatile float _latestInputRawPeak = 0f;
+    private int _isMeterSampling = 0;
 
     private bool _isUpdatingUi = false;
     private bool _isExpanded = false;
@@ -60,6 +63,8 @@ public partial class MixerWindow : Window
     private SafeDeviceInfo? _currentInputDevice;
     private List<SafeAudioSession> _cachedSessions = new();
     private readonly Dictionary<string, Slider> _appSliders = new();
+    private readonly Dictionary<string, (Border Badge, Button IconBtn)> _appDeviceBadges = new(StringComparer.OrdinalIgnoreCase);
+    private bool _isAppContextMenuOpen = false;
     private DateTime _lastUserAppSliderInteraction = DateTime.MinValue;
     private DateTime _lastMasterUserInteraction = DateTime.MinValue;
     private DateTime _lastInputUserInteraction = DateTime.MinValue;
@@ -69,14 +74,17 @@ public partial class MixerWindow : Window
     private float _targetMasterVol = -1f;
     private int _masterVolWorkerRunning = 0;
     private float _targetInputVol = -1f;
+    private volatile string? _targetInputDevId;
     private int _inputVolWorkerRunning = 0;
 
     private class SessionMeterItem
     {
         public SafeAudioSession Session { get; set; } = null!;
         public Border MeterBar { get; set; } = null!;
+        public System.Windows.Media.ScaleTransform MeterScale { get; set; } = null!;
         public Grid Container { get; set; } = null!;
         public float SmoothedPeak { get; set; }
+        public volatile float LatestRawPeak;
     }
 
     private readonly List<SessionMeterItem> _sessionMeters = new();
@@ -136,26 +144,97 @@ public partial class MixerWindow : Window
             if (!this.IsVisible) return;
             try
             {
+                // COM ピーク読み取りをバックグラウンドへオフロードし、デバイス切断時の UI スレッドフリーズを根絶
+                if (Interlocked.CompareExchange(ref _isMeterSampling, 1, 0) == 0)
+                {
+                    string? outId = _currentOutputDevice?.Id;
+                    string? inId = _currentInputDevice?.Id;
+                    var meterItemsSnapshot = _sessionMeters.ToArray();
+
+                    System.Threading.Tasks.Task.Run(() =>
+                    {
+                        try
+                        {
+                            _latestOutputRawPeak = !string.IsNullOrEmpty(outId) ? _meteringService.GetPeakLevel(outId) : 0f;
+                            _latestInputRawPeak = !string.IsNullOrEmpty(inId) ? _meteringService.GetPeakLevel(inId) : 0f;
+
+                            for (int i = 0; i < meterItemsSnapshot.Length; i++)
+                            {
+                                var item = meterItemsSnapshot[i];
+                                float raw = 0f;
+                                var controls = item.Session.Controls;
+                                if (controls.Count > 0)
+                                {
+                                    for (int cIdx = 0; cIdx < controls.Count; cIdx++)
+                                    {
+                                        var ctrl = controls[cIdx];
+                                        lock (_faultedControls)
+                                        {
+                                            if (_faultedControls.Contains(ctrl)) continue;
+                                        }
+                                        try
+                                        {
+                                            if (ctrl.AudioMeterInformation != null)
+                                            {
+                                                float v = ctrl.AudioMeterInformation.MasterPeakValue;
+                                                if (v > raw) raw = v;
+                                            }
+                                        }
+                                        catch
+                                        {
+                                            lock (_faultedControls)
+                                            {
+                                                _faultedControls.Add(ctrl);
+                                            }
+                                        }
+                                    }
+                                }
+                                else if (item.Session.Control is { } singleCtrl)
+                                {
+                                    bool isFaulted;
+                                    lock (_faultedControls) { isFaulted = _faultedControls.Contains(singleCtrl); }
+                                    if (!isFaulted)
+                                    {
+                                        try
+                                        {
+                                            if (singleCtrl.AudioMeterInformation != null)
+                                            {
+                                                raw = singleCtrl.AudioMeterInformation.MasterPeakValue;
+                                            }
+                                        }
+                                        catch
+                                        {
+                                            lock (_faultedControls) { _faultedControls.Add(singleCtrl); }
+                                        }
+                                    }
+                                }
+                                item.LatestRawPeak = raw;
+                            }
+                        }
+                        catch { }
+                        finally
+                        {
+                            Interlocked.Exchange(ref _isMeterSampling, 0);
+                        }
+                    });
+                }
+
                 if (_currentOutputDevice != null)
                 {
-                    float raw = _meteringService.GetPeakLevel(_currentOutputDevice.Id);
-                    raw = Math.Min(1.0f, raw * 1.5f);
+                    float raw = Math.Min(1.0f, _latestOutputRawPeak * 1.5f);
                     if (raw > _smoothedOutputPeak)
                     {
-                        // アタック（自然で滑らかな立ち上がり）
                         _smoothedOutputPeak = _smoothedOutputPeak + (raw - _smoothedOutputPeak) * 0.65f;
                     }
                     else
                     {
-                        // リリース（美しく余韻を残して滑らかにフェードアウト）
                         _smoothedOutputPeak = Math.Max(0f, _smoothedOutputPeak * 0.90f - 0.002f);
                     }
                     OutputPeakLevel = _smoothedOutputPeak;
                 }
                 if (_currentInputDevice != null)
                 {
-                    float raw = _meteringService.GetPeakLevel(_currentInputDevice.Id);
-                    raw = Math.Min(1.0f, raw * 1.5f);
+                    float raw = Math.Min(1.0f, _latestInputRawPeak * 1.5f);
                     if (raw > _smoothedInputPeak)
                     {
                         _smoothedInputPeak = _smoothedInputPeak + (raw - _smoothedInputPeak) * 0.65f;
@@ -167,46 +246,21 @@ public partial class MixerWindow : Window
                     InputPeakLevel = _smoothedInputPeak;
                 }
 
-                // 各アプリセッションのピークメーター更新
+                // 各アプリセッションのピークメーター更新（UIスレッドは純粋に描画のみ）
                 for (int i = 0; i < _sessionMeters.Count; i++)
                 {
                     var item = _sessionMeters[i];
-                    float raw = 0f;
-                    var targetControls = item.Session.Controls.Count > 0 ? item.Session.Controls : (item.Session.Control != null ? new List<AudioSessionControl> { item.Session.Control } : null);
-                    if (targetControls != null)
-                    {
-                        foreach (var ctrl in targetControls)
-                        {
-                            if (_faultedControls.Contains(ctrl)) continue;
-                            try
-                            {
-                                if (ctrl.AudioMeterInformation != null)
-                                {
-                                    float v = ctrl.AudioMeterInformation.MasterPeakValue;
-                                    if (v > raw) raw = v;
-                                }
-                            }
-                            catch
-                            {
-                                _faultedControls.Add(ctrl);
-                            }
-                        }
-                    }
-
-                    // 感度を従来の半分程度（3.0 -> 1.5）に調整して過敏な振り切れを防止
-                    raw = Math.Min(1.0f, raw * 1.5f);
+                    float raw = Math.Min(1.0f, item.LatestRawPeak * 1.5f);
                     if (raw > item.SmoothedPeak)
                     {
                         item.SmoothedPeak = item.SmoothedPeak + (raw - item.SmoothedPeak) * 0.65f;
                     }
                     else
                     {
-                        // 下降時に心地よい余韻（滑らかなフォールオフ）を付加
                         item.SmoothedPeak = Math.Max(0f, item.SmoothedPeak * 0.90f - 0.002f);
                     }
 
-                    double maxW = Math.Max(0, item.Container.ActualWidth - 42);
-                    item.MeterBar.Width = maxW * item.SmoothedPeak;
+                    item.MeterScale.ScaleX = item.SmoothedPeak;
                 }
             }
             catch { }
@@ -249,6 +303,7 @@ public partial class MixerWindow : Window
 
         this.Deactivated += (s, e) =>
         {
+            if (_isAppContextMenuOpen) return;
             if ((DateTime.Now - _lastShowTime).TotalMilliseconds > 400)
             {
                 CloseWindowSafely();
@@ -486,29 +541,43 @@ public partial class MixerWindow : Window
 
     private void QueueMasterVolumeUpdate(float vol)
     {
-        _targetMasterVol = vol;
+        Volatile.Write(ref _targetMasterVol, vol);
         if (Interlocked.Exchange(ref _masterVolWorkerRunning, 1) == 0)
         {
+            var devicesSnapshot = _outputDevices.ToArray();
+            var currentOutSnapshot = _currentOutputDevice;
+
             Task.Run(async () =>
             {
+                float lastApplied = -1f;
                 try
                 {
                     while (true)
                     {
-                        float v = _targetMasterVol;
-                        AudioDeviceHelper.SetMasterVolume(v);
+                        float v = Volatile.Read(ref _targetMasterVol);
+                        lastApplied = v;
 
-                        // 本当に連動している裏デバイスのみに反映（他デバイスは独立維持）
-                        foreach (var dev in _outputDevices)
+                        // 選択中デバイスが非既定の場合は直接そのデバイスへ、既定デバイスの場合は検証リトライ付きマスター音量へ適用
+                        if (currentOutSnapshot != null && !currentOutSnapshot.IsDefault && !string.IsNullOrEmpty(currentOutSnapshot.Id))
                         {
-                            if (dev.Id != _currentOutputDevice?.Id && IsDeviceLinkedWithDefault(dev))
+                            _deviceService.SetDeviceVolumeDirect(currentOutSnapshot.Id, v);
+                        }
+                        else
+                        {
+                            AudioDeviceHelper.SetMasterVolume(v);
+                        }
+
+                        // 本当に連動している裏デバイスのみに反映（スナップショットを使用しコレクション変更例外を防止）
+                        foreach (var dev in devicesSnapshot)
+                        {
+                            if (dev.Id != currentOutSnapshot?.Id && IsDeviceLinkedWithDefault(dev))
                             {
                                 _deviceService.SetDeviceVolumeDirect(dev.Id, v);
                             }
                         }
 
-                        await Task.Delay(25);
-                        if (Math.Abs(_targetMasterVol - v) < 0.05f)
+                        await Task.Delay(25).ConfigureAwait(false);
+                        if (Math.Abs(Volatile.Read(ref _targetMasterVol) - v) < 0.05f)
                         {
                             break;
                         }
@@ -518,9 +587,10 @@ public partial class MixerWindow : Window
                 finally
                 {
                     Interlocked.Exchange(ref _masterVolWorkerRunning, 0);
-                    if (_targetMasterVol >= 0 && Math.Abs(AudioDeviceHelper.GetMasterVolume() - _targetMasterVol) > 0.5f)
+                    float latest = Volatile.Read(ref _targetMasterVol);
+                    if (latest >= 0 && Math.Abs(latest - lastApplied) >= 0.05f)
                     {
-                        AudioDeviceHelper.SetMasterVolume(_targetMasterVol);
+                        QueueMasterVolumeUpdate(latest);
                     }
                 }
             });
@@ -529,20 +599,24 @@ public partial class MixerWindow : Window
 
     private void QueueInputVolumeUpdate(float vol, string? devId)
     {
-        _targetInputVol = vol;
+        Volatile.Write(ref _targetInputVol, vol);
+        _targetInputDevId = devId;
         if (Interlocked.Exchange(ref _inputVolWorkerRunning, 1) == 0)
         {
             Task.Run(async () =>
             {
+                float lastApplied = -1f;
                 try
                 {
                     while (true)
                     {
-                        float v = _targetInputVol;
-                        AudioDeviceHelper.SetInputVolume(v, devId);
+                        float v = Volatile.Read(ref _targetInputVol);
+                        string? id = _targetInputDevId;
+                        lastApplied = v;
+                        AudioDeviceHelper.SetInputVolume(v, id);
 
-                        await Task.Delay(25);
-                        if (Math.Abs(_targetInputVol - v) < 0.05f)
+                        await Task.Delay(25).ConfigureAwait(false);
+                        if (Math.Abs(Volatile.Read(ref _targetInputVol) - v) < 0.05f)
                         {
                             break;
                         }
@@ -552,9 +626,10 @@ public partial class MixerWindow : Window
                 finally
                 {
                     Interlocked.Exchange(ref _inputVolWorkerRunning, 0);
-                    if (_targetInputVol >= 0 && Math.Abs(AudioDeviceHelper.GetInputVolume() - _targetInputVol) > 0.5f)
+                    float latest = Volatile.Read(ref _targetInputVol);
+                    if (latest >= 0 && Math.Abs(latest - lastApplied) >= 0.05f)
                     {
-                        AudioDeviceHelper.SetInputVolume(_targetInputVol, devId);
+                        QueueInputVolumeUpdate(latest, _targetInputDevId);
                     }
                 }
             });
@@ -568,87 +643,49 @@ public partial class MixerWindow : Window
         // 初期化前の残像表示を防ぐため透明度をリセット
         this.Opacity = 0;
 
-        // デバイスが未解決またはIDが空の場合は即座に既定デバイスを割り当て（初回表示時0ms同期解決）
+        // デバイスが未解決の場合はキャッシュから即時割り当て（UIスレッドでの同期COM呼び出しを排除）
         if (_currentOutputDevice == null || string.IsNullOrEmpty(_currentOutputDevice.Id))
         {
             string defName = AudioDeviceHelper.GetDefaultDeviceName();
             _currentOutputDevice = _outputDevices.FirstOrDefault(d => d.IsDefault || (!string.IsNullOrEmpty(defName) && d.Name == defName))
                                    ?? _outputDevices.FirstOrDefault();
-            if (_currentOutputDevice == null || string.IsNullOrEmpty(_currentOutputDevice.Id))
-            {
-                try
-                {
-                    using var enumerator = new NAudio.CoreAudioApi.MMDeviceEnumerator();
-                    using var defDev = enumerator.GetDefaultAudioEndpoint(NAudio.CoreAudioApi.DataFlow.Render, NAudio.CoreAudioApi.Role.Multimedia);
-                    if (defDev != null)
-                    {
-                        _currentOutputDevice = new SafeDeviceInfo
-                        {
-                            Id = defDev.ID,
-                            Name = defDev.FriendlyName,
-                            IsDefault = true
-                        };
-                    }
-                }
-                catch { }
-            }
             if (_currentOutputDevice == null && !string.IsNullOrEmpty(defName))
             {
                 _currentOutputDevice = new SafeDeviceInfo { Name = defName, IsDefault = true };
             }
         }
 
-        // 実際のマスター音量（出力）を即座に取得してスライダー・テキストを先行同期（表示ズレを完全解消）
-        try
-        {
-            float curVol = AudioDeviceHelper.GetMasterVolume();
-            bool curMuted = AudioDeviceHelper.GetIsMuted();
-            if (_currentOutputDevice != null && _currentOutputDevice.IsDefault)
-            {
-                _currentOutputDevice.Volume = curVol / 100f;
-                _currentOutputDevice.IsMuted = curMuted;
-            }
-            _isUpdatingUi = true;
-            try
-            {
-                int vInt = (int)Math.Round(curVol);
-                MasterVolumeSlider.Value = vInt;
-                bool isMuted = curMuted || vInt == 0;
-                MasterMuteButton.Icon = new SymbolIcon(isMuted ? SymbolRegular.SpeakerOff24 : SymbolRegular.Speaker224);
-                MasterMuteButton.Foreground = (System.Windows.Media.Brush)FindResource(isMuted ? "TextFillColorSecondaryBrush" : "AccentTextFillColorPrimaryBrush");
-            }
-            finally
-            {
-                _isUpdatingUi = false;
-            }
-        }
-        catch { }
+        // 既知のキャッシュ値で先行描画し、最新音量の COM 読み取りはバックグラウンドで即時同期
+        UpdateMasterControls();
+        UpdateInputControls();
 
-        // マイク（入力）音量も即座に先行同期（前回の値の残像表示を防止）
-        try
+        _ = System.Threading.Tasks.Task.Run(() =>
         {
-            float curInVol = AudioDeviceHelper.GetInputVolume();
-            bool curInMuted = AudioDeviceHelper.GetIsInputMuted();
-            if (_currentInputDevice != null && _currentInputDevice.IsDefault)
-            {
-                _currentInputDevice.Volume = curInVol / 100f;
-                _currentInputDevice.IsMuted = curInMuted;
-            }
-            _isUpdatingUi = true;
             try
             {
-                int inVInt = (int)Math.Round(curInVol);
-                InputVolumeSlider.Value = inVInt;
-                bool isMuted = curInMuted || inVInt == 0;
-                MicMuteButton.Icon = new SymbolIcon(isMuted ? SymbolRegular.MicOff24 : SymbolRegular.Mic24);
-                MicMuteButton.Foreground = (System.Windows.Media.Brush)FindResource(isMuted ? "TextFillColorSecondaryBrush" : "AccentTextFillColorPrimaryBrush");
+                float curVol = AudioDeviceHelper.GetMasterVolume();
+                bool curMuted = AudioDeviceHelper.GetIsMuted();
+                float curInVol = AudioDeviceHelper.GetInputVolume();
+                bool curInMuted = AudioDeviceHelper.GetIsInputMuted();
+
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (_currentOutputDevice != null && _currentOutputDevice.IsDefault)
+                    {
+                        _currentOutputDevice.Volume = curVol / 100f;
+                        _currentOutputDevice.IsMuted = curMuted;
+                    }
+                    if (_currentInputDevice != null && _currentInputDevice.IsDefault)
+                    {
+                        _currentInputDevice.Volume = curInVol / 100f;
+                        _currentInputDevice.IsMuted = curInMuted;
+                    }
+                    UpdateMasterControls();
+                    UpdateInputControls();
+                });
             }
-            finally
-            {
-                _isUpdatingUi = false;
-            }
-        }
-        catch { }
+            catch { }
+        });
 
         // 縦解像度に応じた最大サイズ設定 (カーソルが存在するモニターのワークエリア高さを動的解決)
         double workAreaH = SystemParameters.WorkArea.Height;
@@ -734,6 +771,7 @@ public partial class MixerWindow : Window
         StartFocusMonitor();
         _meterTimer.Start();
         _sessionWatchTimer.Start();
+        SanmiToys.Core.Helpers.UiAnimationHelper.AnimateEntrance(RootShell, offsetY: 14, fromScale: 0.95, durationMs: 210);
 
         // バックグラウンドで非同期にデバイス一覧・拡張パネルを整合
         RefreshDataAsync();
@@ -748,19 +786,45 @@ public partial class MixerWindow : Window
         double otherDevsCount = Math.Max(0, _outputDevices.Count - 1);
         targetW = _isExpanded ? Math.Min(370 + (otherDevsCount * 280), SystemParameters.WorkArea.Width - 24) : 370;
 
+        // 1. Header (マスター音量) の自然な高さを計測
+        double headerH = 88.0;
         try
         {
-            RootBorder.Measure(new System.Windows.Size(targetW, workAreaH));
+            HeaderBorder.Measure(new System.Windows.Size(348, double.PositiveInfinity));
+            if (HeaderBorder.DesiredSize.Height > 0)
+            {
+                headerH = HeaderBorder.DesiredSize.Height;
+            }
         }
         catch { }
 
-        double measuredH = RootBorder.DesiredSize.Height;
-        // フォールバック（セッションカード数等から物理的に必要な最小高さを積算）
-        // Header (~88px) + Footer (~82px) + RootPadding (~22px) = 192px
-        // 各セッションカード (約 58px〜66px)
-        double fallbackH = 192.0 + (AppSessionsPanel.Children.Count * 64.0);
+        // 2. Footer (マイク音量) の自然な高さを計測
+        double footerH = 82.0;
+        try
+        {
+            FooterBorder.Measure(new System.Windows.Size(348, double.PositiveInfinity));
+            if (FooterBorder.DesiredSize.Height > 0)
+            {
+                footerH = FooterBorder.DesiredSize.Height;
+            }
+        }
+        catch { }
 
-        double desiredH = measuredH > 100 ? measuredH : fallbackH;
+        // 3. アプリセッションリスト全体の自然な高さを計測（制約なし）
+        double sessionsH = 0;
+        try
+        {
+            AppSessionsPanel.Measure(new System.Windows.Size(348, double.PositiveInfinity));
+            sessionsH = AppSessionsPanel.DesiredSize.Height;
+        }
+        catch { }
+
+        // 4. マージン・パディングの積算
+        // RootBorder Padding (上下 10*2 = 20) + Border (上下 1*2 = 2) = 22px
+        // Header Margin Bottom (6) + AppSessionsScrollViewer Margin Bottom (6) = 12px
+        const double rootMargins = 22.0 + 12.0;
+
+        double desiredH = headerH + footerH + sessionsH + rootMargins;
         targetH = Math.Clamp(desiredH, this.MinHeight, Math.Min(this.MaxHeight, workAreaH - 20));
     }
 
@@ -877,6 +941,14 @@ public partial class MixerWindow : Window
         catch { }
     }
 
+    /// <summary>
+    /// 現在のX座標（横位置）を維持したまま、セッション数の変化等に応じてウィンドウの高さとY座標を再計算・同期する。
+    /// </summary>
+    private void UpdateWindowPositionRetainingX()
+    {
+        AdjustPositionOnSizeChanged();
+    }
+
     private void AdjustPositionOnSizeChanged()
     {
         var hwnd = new WindowInteropHelper(this).Handle;
@@ -971,6 +1043,9 @@ public partial class MixerWindow : Window
         this.Left = currentLeft;
         this.Top = targetTop;
 
+        // WPFのレイアウトとビジュアルツリーを即時同期（下部フッターの描画ちぎれ・見切れを防止）
+        this.UpdateLayout();
+
         // Win32 API SetWindowPos で即座にOSレベルのウィンドウ位置とサイズを同期
         try
         {
@@ -999,12 +1074,6 @@ public partial class MixerWindow : Window
             try
             {
                 var wp = Marshal.PtrToStructure<SwiftVolumeNativeMethods.WINDOWPOS>(lParam);
-                // SWP_NOSIZE の場合、wp.cy は未定義・ゴミデータになることがあるため、現在の安全な高さを取得
-                int currentHeight = wp.cy;
-                if ((wp.flags & SwiftVolumeNativeMethods.SWP_NOSIZE) != 0 || currentHeight <= 0)
-                {
-                    currentHeight = (int)Math.Round(this.ActualHeight > 0 ? this.ActualHeight : (this.Height > 0 ? this.Height : 460));
-                }
 
                 if ((wp.flags & SwiftVolumeNativeMethods.SWP_NOMOVE) == 0)
                 {
@@ -1023,6 +1092,16 @@ public partial class MixerWindow : Window
                             {
                                 dpiScaleY = dpiY / 96.0;
                             }
+
+                            // SWP_NOSIZE の場合、wp.cy は未定義・ゴミデータになることがあるため、現在の安全な高さを取得
+                            // 直前の更新による縮小サイズを優先するため、ActualHeight より先に this.Height を参照
+                            int currentHeight = wp.cy;
+                            if ((wp.flags & SwiftVolumeNativeMethods.SWP_NOSIZE) != 0 || currentHeight <= 0)
+                            {
+                                double targetLogicalH = this.Height > 0 ? this.Height : (this.ActualHeight > 0 ? this.ActualHeight : 460);
+                                currentHeight = (int)Math.Round(targetLogicalH * dpiScaleY);
+                            }
+
                             int marginPx = (int)Math.Round(10.0 * dpiScaleY);
 
                             if (!tbTop && !tbLeft && !tbRight)
@@ -1064,7 +1143,7 @@ public partial class MixerWindow : Window
             if (activeHwnd != myHwnd)
             {
                 uint activeThread = SwiftVolumeNativeMethods.GetWindowThreadProcessId(activeHwnd, out uint activePid);
-                uint myPid = (uint)Process.GetCurrentProcess().Id;
+                uint myPid = (uint)Environment.ProcessId;
                 if (activePid != myPid)
                 {
                     CloseWindowSafely();
@@ -1125,6 +1204,8 @@ public partial class MixerWindow : Window
                     !DeviceEnumerationService.IsSessionAlive(session))
                 {
                     AppSessionsPanel.Children.RemoveAt(i);
+                    _appSliders.Remove(session.DisplayName);
+                    _appDeviceBadges.Remove(session.DisplayName);
                 }
             }
         }
@@ -1192,15 +1273,18 @@ public partial class MixerWindow : Window
             _inputDevices = inDevices;
 
             int selOutIdx = 0;
+            SafeDeviceInfo? resolvedOut = null;
             for (int i = 0; i < _outputDevices.Count; i++)
             {
                 var d = _outputDevices[i];
                 if (d.IsDefault)
                 {
                     selOutIdx = i;
-                    _currentOutputDevice = d;
+                    resolvedOut = d;
+                    break;
                 }
             }
+            _currentOutputDevice = resolvedOut ?? _outputDevices.FirstOrDefault();
 
             bool outChanged = OutputDeviceCombo.Items.Count != _outputDevices.Count;
             if (!outChanged)
@@ -1221,15 +1305,18 @@ public partial class MixerWindow : Window
             }
 
             int selInIdx = 0;
+            SafeDeviceInfo? resolvedIn = null;
             for (int i = 0; i < _inputDevices.Count; i++)
             {
                 var d = _inputDevices[i];
                 if (d.IsDefault)
                 {
                     selInIdx = i;
-                    _currentInputDevice = d;
+                    resolvedIn = d;
+                    break;
                 }
             }
+            _currentInputDevice = resolvedIn ?? _inputDevices.FirstOrDefault();
 
             bool inChanged = InputDeviceCombo.Items.Count != _inputDevices.Count;
             if (!inChanged)
@@ -1259,7 +1346,7 @@ public partial class MixerWindow : Window
                 if (!string.IsNullOrEmpty(preDevId) && preDevId != devId)
                 {
                     _meteringService.InvalidateCache();
-                    _faultedControls.Clear();
+                    lock (_faultedControls) { _faultedControls.Clear(); }
                 }
 
                 System.Threading.Tasks.Task<List<SafeAudioSession>> sessionsTask;
@@ -1383,6 +1470,8 @@ public partial class MixerWindow : Window
 
         var validDict = validSessions.ToDictionary(s => s.DisplayName, StringComparer.OrdinalIgnoreCase);
 
+        int prevCount = AppSessionsPanel.Children.Count;
+
         // 3. 終了・消滅したセッションカードの削除 (ドラッグ中でなければ)
         if (!_isDraggingSession)
         {
@@ -1394,6 +1483,7 @@ public partial class MixerWindow : Window
                     {
                         AppSessionsPanel.Children.RemoveAt(i);
                         _appSliders.Remove(oldSess.DisplayName);
+                        _appDeviceBadges.Remove(oldSess.DisplayName);
                         _sessionMeters.RemoveAll(m => m.Session == oldSess || m.Session.DisplayName == oldSess.DisplayName || (oldSess.ChildSessions != null && oldSess.ChildSessions.Contains(m.Session)));
                     }
                 }
@@ -1419,6 +1509,11 @@ public partial class MixerWindow : Window
             {
                 // 既存カードのセッション参照を最新のCOMコントロールに更新
                 card.Tag = targetSession;
+
+                if (_appDeviceBadges.TryGetValue(targetSession.DisplayName, out var badgeInfo))
+                {
+                    UpdateSessionDeviceIndicator(targetSession, badgeInfo.Badge, badgeInfo.IconBtn);
+                }
 
                 // セッションメーターのセッション参照を更新
                 foreach (var meter in _sessionMeters)
@@ -1469,9 +1564,13 @@ public partial class MixerWindow : Window
             }
         }
 
-        if (this.IsVisible)
+        int newCount = AppSessionsPanel.Children.Count;
+
+        // セッションカード数が増減した場合のみ、現在の横位置（Left）を維持して高さを再計算・配置
+        // （カーソル位置に追従する UpdateWindowPosition() を呼ばないことで、放置時の急な位置飛びや下端のちぎれを防止）
+        if (this.IsVisible && prevCount != newCount)
         {
-            UpdateWindowPosition();
+            UpdateWindowPositionRetainingX();
         }
     }
 
@@ -1679,8 +1778,46 @@ public partial class MixerWindow : Window
         };
         iconContainer.Children.Add(iconBtn);
 
+        // 個別出力デバイス設定インジケータ（右上に表示・右下の複数セッションバッジと重ならない位置）
+        var customDeviceBadge = new Border
+        {
+            Width = 12,
+            Height = 12,
+            CornerRadius = new CornerRadius(6),
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0x99, 0xBC)),
+            BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x18, 0x18, 0x18)),
+            BorderThickness = new Thickness(1),
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, -1, -1, 0),
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed,
+            Child = new SymbolIcon
+            {
+                Symbol = SymbolRegular.Speaker216,
+                FontSize = 8,
+                Foreground = System.Windows.Media.Brushes.White,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        iconContainer.Children.Add(customDeviceBadge);
+        _appDeviceBadges[session.DisplayName] = (customDeviceBadge, iconBtn);
+        UpdateSessionDeviceIndicator(session, customDeviceBadge, iconBtn);
+
+        if (!isSysSound)
+        {
+            iconBtn.PreviewMouseRightButtonUp += (s, e) =>
+            {
+                e.Handled = true;
+                var activeSession = card.Tag as SafeAudioSession ?? capturedSession;
+                ShowAppOutputDeviceMenu(activeSession, iconBtn, customDeviceBadge);
+            };
+        }
+
         var sliderContainer = new Grid { Height = 26, Margin = new Thickness(4, 0, 0, 0) };
 
+        var meterScale = new System.Windows.Media.ScaleTransform(0, 1);
         var meterBar = new Border
         {
             Background = (System.Windows.Media.Brush)FindResource("AccentFillColorDefaultBrush"),
@@ -1688,9 +1825,11 @@ public partial class MixerWindow : Window
             CornerRadius = new CornerRadius(3),
             Height = 14,
             VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
             Margin = new Thickness(21, 0, 21, 0),
-            Width = 0
+            RenderTransformOrigin = new Point(0, 0.5),
+            RenderTransform = meterScale,
+            IsHitTestVisible = false
         };
         sliderContainer.Children.Add(meterBar);
 
@@ -1771,6 +1910,7 @@ public partial class MixerWindow : Window
         {
             Session = capturedSession,
             MeterBar = meterBar,
+            MeterScale = meterScale,
             Container = sliderContainer,
             SmoothedPeak = 0f
         });
@@ -1823,6 +1963,7 @@ public partial class MixerWindow : Window
                 childRow.Children.Add(subIcon);
 
                 var childSliderContainer = new Grid { Height = 26 };
+                var childMeterScale = new System.Windows.Media.ScaleTransform(0, 1);
                 var childMeterBar = new Border
                 {
                     Background = (System.Windows.Media.Brush)FindResource("AccentFillColorDefaultBrush"),
@@ -1830,9 +1971,11 @@ public partial class MixerWindow : Window
                     CornerRadius = new CornerRadius(3),
                     Height = 14,
                     VerticalAlignment = VerticalAlignment.Center,
-                    HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
                     Margin = new Thickness(21, 0, 21, 0),
-                    Width = 0
+                    RenderTransformOrigin = new Point(0, 0.5),
+                    RenderTransform = childMeterScale,
+                    IsHitTestVisible = false
                 };
                 childSliderContainer.Children.Add(childMeterBar);
 
@@ -1884,6 +2027,7 @@ public partial class MixerWindow : Window
                 {
                     Session = capturedChild,
                     MeterBar = childMeterBar,
+                    MeterScale = childMeterScale,
                     Container = childSliderContainer,
                     SmoothedPeak = 0f
                 });
@@ -2124,8 +2268,8 @@ public partial class MixerWindow : Window
                 }
                 else
                 {
-                    // 連動していない裏デバイスは完全独立（既定デバイスや他デバイスに一切影響を与えない）
-                    _deviceService.SetDeviceVolumeDirect(targetDevId, v);
+                    // 連動していない裏デバイスは完全独立（非同期キュー経由でUIスレッドをブロックしない）
+                    _ = _deviceService.SetDeviceVolumeAsync(targetDevId, v);
                 }
             };
             sp.Children.Add(volSlider);
@@ -2308,6 +2452,7 @@ public partial class MixerWindow : Window
             this.Left = newLeft;
 
             _ = RefreshExpandedDevicesAsync();
+            SanmiToys.Core.Helpers.UiAnimationHelper.AnimateSlideFade(ExpandedPanel, offsetX: -14, offsetY: 0, durationMs: 210);
         }
         else
         {
@@ -2321,6 +2466,7 @@ public partial class MixerWindow : Window
                 UpdateWindowPosition();
             }
         }
+        SanmiToys.Core.Helpers.UiAnimationHelper.AnimatePop(ExpandButton, fromScale: 0.85, durationMs: 190);
     }
 
     private float _lastMasterChangedVol = -1f;
@@ -2349,8 +2495,26 @@ public partial class MixerWindow : Window
 
     private void OnMasterMuteClicked(object sender, RoutedEventArgs e)
     {
-        var (_, isMuted) = AudioDeviceHelper.ToggleMute();
-        MasterMuteButton.Icon = new SymbolIcon(isMuted ? SymbolRegular.SpeakerOff24 : SymbolRegular.Speaker224);
+        _ = System.Threading.Tasks.Task.Run(() =>
+        {
+            try
+            {
+                var (vol, isMuted) = AudioDeviceHelper.ToggleMute();
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (_currentOutputDevice != null && _currentOutputDevice.IsDefault)
+                    {
+                        _currentOutputDevice.Volume = vol / 100f;
+                        _currentOutputDevice.IsMuted = isMuted;
+                    }
+                    MasterMuteButton.Icon = new SymbolIcon(isMuted ? SymbolRegular.SpeakerOff24 : SymbolRegular.Speaker224);
+                    MasterMuteButton.Foreground = (System.Windows.Media.Brush)FindResource(isMuted ? "TextFillColorSecondaryBrush" : "AccentTextFillColorPrimaryBrush");
+                    if (isMuted) SanmiToys.Core.Helpers.UiAnimationHelper.AnimateMuteShake(MasterMuteButton, amplitude: 2.8, durationMs: 200);
+                    else SanmiToys.Core.Helpers.UiAnimationHelper.AnimatePop(MasterMuteButton, fromScale: 0.80, durationMs: 200);
+                });
+            }
+            catch { }
+        });
     }
 
     private float _lastInputChangedVol = -1f;
@@ -2374,12 +2538,39 @@ public partial class MixerWindow : Window
         QueueInputVolumeUpdate(vol, _currentInputDevice.Id);
     }
 
+    private int _isTogglingMicMute = 0;
+
     private void OnMicMuteClicked(object sender, RoutedEventArgs e)
     {
-        bool isMuted = AudioDeviceHelper.ToggleInputMute();
-        MicMuteButton.Icon = new SymbolIcon(isMuted ? SymbolRegular.MicOff24 : SymbolRegular.Mic24);
-        MicMuteButton.Foreground = (System.Windows.Media.Brush)FindResource(isMuted ? "TextFillColorSecondaryBrush" : "AccentTextFillColorPrimaryBrush");
-        SwiftVolumeModule.Instance?.NotifyMicMuteChanged(isMuted);
+        if (System.Threading.Interlocked.CompareExchange(ref _isTogglingMicMute, 1, 0) != 0)
+        {
+            return;
+        }
+
+        _ = System.Threading.Tasks.Task.Run(() =>
+        {
+            try
+            {
+                bool isMuted = AudioDeviceHelper.ToggleInputMute();
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (_currentInputDevice != null && _currentInputDevice.IsDefault)
+                    {
+                        _currentInputDevice.IsMuted = isMuted;
+                    }
+                    MicMuteButton.Icon = new SymbolIcon(isMuted ? SymbolRegular.MicOff24 : SymbolRegular.Mic24);
+                    MicMuteButton.Foreground = (System.Windows.Media.Brush)FindResource(isMuted ? "TextFillColorSecondaryBrush" : "AccentTextFillColorPrimaryBrush");
+                    if (isMuted) SanmiToys.Core.Helpers.UiAnimationHelper.AnimateMuteShake(MicMuteButton, amplitude: 2.8, durationMs: 200);
+                    else SanmiToys.Core.Helpers.UiAnimationHelper.AnimatePop(MicMuteButton, fromScale: 0.80, durationMs: 200);
+                });
+                SwiftVolumeModule.Instance?.NotifyMicMuteChanged(isMuted);
+            }
+            catch { }
+            finally
+            {
+                System.Threading.Interlocked.Exchange(ref _isTogglingMicMute, 0);
+            }
+        });
     }
 
     private void OnMicMonitorClicked(object sender, RoutedEventArgs e)
@@ -2444,8 +2635,11 @@ public partial class MixerWindow : Window
 
                 // 2. バックグラウンドでデバイス切り替え完了を実行
                 string devId = target.Id;
-                AudioDeviceHelper.PreApplyDeviceVolume(devId);
-                await System.Threading.Tasks.Task.Run(() => PolicyConfig.SetDefaultDevice(devId));
+                await System.Threading.Tasks.Task.Run(() =>
+                {
+                    AudioDeviceHelper.PreApplyDeviceVolume(devId);
+                    PolicyConfig.SetDefaultDevice(devId);
+                });
 
                 // 3. 切り替え先音量へスムーズにフェードイン適用
                 float targetVol = target.Volume * 100f;
@@ -2462,7 +2656,7 @@ public partial class MixerWindow : Window
 
                 // 4. メータリングキャッシュのクリア & 破損セッションコントロールの除外リスト初期化
                 _meteringService.InvalidateCache();
-                _faultedControls.Clear();
+                lock (_faultedControls) { _faultedControls.Clear(); }
 
                 // 5. セッション取得・反映（二段階リフレッシュ：100ms初期反映 & 350ms追従反映）
                 await System.Threading.Tasks.Task.Delay(100);
@@ -2470,6 +2664,7 @@ public partial class MixerWindow : Window
                 AppSessionsPanel.Children.Clear();
                 _sessionMeters.Clear();
                 _appSliders.Clear();
+                _appDeviceBadges.Clear();
                 _cachedSessions = sessions;
                 UpdateAppSessionsIncremental(sessions);
                 if (_isExpanded) await RefreshExpandedDevicesAsync();
@@ -2481,7 +2676,7 @@ public partial class MixerWindow : Window
                     await Dispatcher.InvokeAsync(() =>
                     {
                         if (!this.IsVisible || _currentOutputDevice?.Id != devId) return;
-                        _faultedControls.Clear();
+                        lock (_faultedControls) { _faultedControls.Clear(); }
                         _cachedSessions = freshSessions;
                         UpdateAppSessionsIncremental(freshSessions);
                     });
@@ -2518,6 +2713,168 @@ public partial class MixerWindow : Window
                 _isUpdatingUi = false;
             }
         }
+    }
+
+    private static string? GetSessionCustomOutputDeviceId(SafeAudioSession session)
+    {
+        if (session.ProcessId > 0)
+        {
+            var id = PolicyConfig.GetApplicationOutputDevice(session.ProcessId);
+            if (!string.IsNullOrEmpty(id)) return id;
+        }
+        if (session.ChildSessions != null)
+        {
+            foreach (var child in session.ChildSessions)
+            {
+                if (child.ProcessId > 0)
+                {
+                    var id = PolicyConfig.GetApplicationOutputDevice(child.ProcessId);
+                    if (!string.IsNullOrEmpty(id)) return id;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void SetSessionCustomOutputDeviceId(SafeAudioSession session, string? deviceId)
+    {
+        var pids = new HashSet<uint>();
+        if (session.ProcessId > 0) pids.Add(session.ProcessId);
+        if (session.ChildSessions != null)
+        {
+            foreach (var child in session.ChildSessions)
+            {
+                if (child.ProcessId > 0) pids.Add(child.ProcessId);
+            }
+        }
+        foreach (var pid in pids)
+        {
+            PolicyConfig.SetApplicationOutputDevice(pid, deviceId);
+        }
+    }
+
+    private void UpdateSessionDeviceIndicator(SafeAudioSession session, Border badge, Button iconBtn)
+    {
+        var loc = SanmiToys.Core.Services.LocalizationService.Instance;
+        string? customDevId = GetSessionCustomOutputDeviceId(session);
+        bool hasCustomDevice = !string.IsNullOrEmpty(customDevId);
+
+        badge.Visibility = hasCustomDevice ? Visibility.Visible : Visibility.Collapsed;
+
+        string baseTip = $"{session.DisplayName} {loc["SwiftVolume_ClickToMute"]}";
+        if (session.ProcessId == 0)
+        {
+            iconBtn.ToolTip = baseTip;
+            return;
+        }
+
+        if (hasCustomDevice)
+        {
+            var dev = _outputDevices.FirstOrDefault(d => string.Equals(d.Id, customDevId, StringComparison.OrdinalIgnoreCase));
+            string devName = dev?.Name ?? customDevId!;
+            iconBtn.ToolTip = $"{baseTip}\n{string.Format(loc["SwiftVolume_AppOutput_TooltipFormat"], devName)}\n{loc["SwiftVolume_AppOutput_RightClickHint"]}";
+        }
+        else
+        {
+            iconBtn.ToolTip = $"{baseTip}\n{loc["SwiftVolume_AppOutput_RightClickHint"]}";
+        }
+    }
+
+    private void ShowAppOutputDeviceMenu(SafeAudioSession session, Button anchorBtn, Border badge)
+    {
+        var loc = SanmiToys.Core.Services.LocalizationService.Instance;
+        string? currentCustomDevId = GetSessionCustomOutputDeviceId(session);
+
+        var menu = new System.Windows.Controls.ContextMenu
+        {
+            PlacementTarget = anchorBtn,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom
+        };
+
+        menu.Opened += (s, e) =>
+        {
+            _isAppContextMenuOpen = true;
+            if (PresentationSource.FromVisual(menu) is HwndSource source)
+            {
+                SwiftVolumeNativeMethods.SetWindowPos(
+                    source.Handle,
+                    SwiftVolumeNativeMethods.HWND_TOPMOST,
+                    0, 0, 0, 0,
+                    SwiftVolumeNativeMethods.SWP_NOMOVE | SwiftVolumeNativeMethods.SWP_NOSIZE | SwiftVolumeNativeMethods.SWP_NOACTIVATE);
+            }
+        };
+
+        menu.Closed += (s, e) =>
+        {
+            _isAppContextMenuOpen = false;
+        };
+
+        var headerItem = new System.Windows.Controls.MenuItem
+        {
+            Header = loc["SwiftVolume_AppOutput_Header"],
+            IsEnabled = false,
+            FontWeight = FontWeights.SemiBold
+        };
+        menu.Items.Add(headerItem);
+        menu.Items.Add(new System.Windows.Controls.Separator());
+
+        var defaultItem = new System.Windows.Controls.MenuItem
+        {
+            Header = loc["SwiftVolume_AppOutput_SystemDefault"],
+            IsCheckable = true,
+            IsChecked = string.IsNullOrEmpty(currentCustomDevId)
+        };
+        defaultItem.Click += async (s, e) =>
+        {
+            SetSessionCustomOutputDeviceId(session, null);
+            UpdateSessionDeviceIndicator(session, badge, anchorBtn);
+            await RefreshSessionsAfterRoutingAsync();
+        };
+        menu.Items.Add(defaultItem);
+
+        if (_outputDevices.Count > 0)
+        {
+            menu.Items.Add(new System.Windows.Controls.Separator());
+            foreach (var dev in _outputDevices)
+            {
+                string devId = dev.Id;
+                string label = dev.IsDefault
+                    ? $"{dev.Name} ({loc["SwiftVolume_AppOutput_DefaultTag"]})"
+                    : dev.Name;
+                var devItem = new System.Windows.Controls.MenuItem
+                {
+                    Header = label,
+                    IsCheckable = true,
+                    IsChecked = string.Equals(devId, currentCustomDevId, StringComparison.OrdinalIgnoreCase)
+                };
+                devItem.Click += async (s, e) =>
+                {
+                    SetSessionCustomOutputDeviceId(session, devId);
+                    UpdateSessionDeviceIndicator(session, badge, anchorBtn);
+                    await RefreshSessionsAfterRoutingAsync();
+                };
+                menu.Items.Add(devItem);
+            }
+        }
+
+        menu.IsOpen = true;
+    }
+
+    private async System.Threading.Tasks.Task RefreshSessionsAfterRoutingAsync()
+    {
+        try
+        {
+            await System.Threading.Tasks.Task.Delay(250);
+            string devId = _currentOutputDevice?.Id ?? "";
+            var freshSessions = await System.Threading.Tasks.Task.Run(() => _deviceService.GetSafeSessions(devId));
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (!this.IsVisible) return;
+                _cachedSessions = freshSessions;
+                UpdateAppSessionsIncremental(freshSessions);
+            });
+        }
+        catch { }
     }
 
     private static FrameworkElement CreateSystemSoundIcon()

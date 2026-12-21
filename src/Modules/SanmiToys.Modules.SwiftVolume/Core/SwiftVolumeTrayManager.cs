@@ -51,12 +51,23 @@ public class SwiftVolumeTrayManager : IDisposable
     private bool _hasInitializedMicState = false;
     private long _lastMicActiveTicks = 0;
     private long _lastExplicitUpdateTicks = 0;
+    private long _lastExplicitMicMuteTicks = 0;
+    private long _explicitMicMuteGeneration = 0;
+    private const long MIC_MUTE_POLL_GRACE_MS = 1500;
     private const long NOTIFICATION_DEBOUNCE_TICKS = TimeSpan.TicksPerMillisecond * 400; // 400ms
     private bool _powerEventsSubscribed;
+    private volatile bool _isStarted = false;
     private volatile bool _isSuspended = false;
     private long _restoringUntilTicks = DateTime.UtcNow.Ticks + TimeSpan.FromSeconds(5).Ticks;
     private List<SafeDeviceInfo> _cachedInputDevices = new();
     private List<SafeDeviceInfo> _cachedOutputDevices = new();
+    private volatile string _cachedActiveOutputId = "";
+    private volatile string _cachedActiveInputId = "";
+    private volatile string _cachedDefaultDeviceName = "";
+    private volatile string? _cachedFxActiveId;
+    private volatile string? _cachedFxActiveName;
+    private System.Drawing.Icon? _currentSpeakerDrawingIcon;
+    private System.Drawing.Icon? _currentMicDrawingIcon;
     private System.IO.FileSystemWatcher? _fxSoundWatcher;
     private string? _lastFxSoundOutputId;
     private string? _lastFxSoundOutputName;
@@ -89,6 +100,9 @@ public class SwiftVolumeTrayManager : IDisposable
     private long _lastSpeakerMouseMoveTick = 0;
     private int _lastSpeakerMouseX = 0;
     private int _lastSpeakerMouseY = 0;
+    private readonly Action<float, bool> _masterVolumeChangedHandler;
+    private readonly Action _defaultDeviceChangedHandler;
+    private readonly Action<bool> _inputMuteChangedHandler;
 
     public SwiftVolumeTrayManager(Func<SwiftVolumeSettings> settingsAccessor, Action openSettingsAction, Action<float, bool>? onVolumeChanged = null, Action<string, bool>? onDeviceSwitched = null, Action<bool>? onMicMuteChanged = null, Action<string, bool>? onDeviceSwitching = null, Func<MixerWindow>? mixerWindowAccessor = null)
     {
@@ -100,7 +114,7 @@ public class SwiftVolumeTrayManager : IDisposable
         _onDeviceSwitching = onDeviceSwitching;
         _mixerWindowAccessor = mixerWindowAccessor;
 
-        AudioDeviceHelper.MasterVolumeChanged += (vol, muted) =>
+        _masterVolumeChangedHandler = (vol, muted) =>
         {
             // 明示的更新後の一定時間内は、通知コールバックによる更新を抑制
             // (ToggleMute直後の古い通知による上書きを防止)
@@ -114,9 +128,16 @@ public class SwiftVolumeTrayManager : IDisposable
                 SaveCurrentDeviceVolumeDebounced(vol);
             }
         };
+        AudioDeviceHelper.MasterVolumeChanged += _masterVolumeChangedHandler;
 
-        AudioDeviceHelper.DefaultDeviceChanged += () =>
+        _defaultDeviceChangedHandler = () =>
         {
+            try
+            {
+                _meteringService.InvalidateCache();
+            }
+            catch { }
+
             try
             {
                 string devName = AudioDeviceHelper.GetDefaultDeviceName();
@@ -151,15 +172,35 @@ public class SwiftVolumeTrayManager : IDisposable
                 SanmiToys.Core.Services.AppLogger.Warn("SwiftVolume", $"Error in DefaultDeviceChanged volume restore: {ex.Message}");
             }
 
-            Application.Current?.Dispatcher.InvokeAsync(() => UpdateIcons(force: true));
+            Application.Current?.Dispatcher.InvokeAsync(() =>
+            {
+                _lastSpeakerVol = -1f;
+                _currentIconKey = "";
+                _currentMicIconKey = "";
+                UpdateIcons(force: true);
+                UpdateMicIcon(force: true);
+            });
+            _ = RefreshCachedDevicesAsync();
             ApplyAllAppVolumesAsync();
         };
+        AudioDeviceHelper.DefaultDeviceChanged += _defaultDeviceChangedHandler;
+
+        _inputMuteChangedHandler = isMuted =>
+        {
+            if (_isSuspended) return;
+            if ((Environment.TickCount64 - Interlocked.Read(ref _lastExplicitMicMuteTicks)) < MIC_MUTE_POLL_GRACE_MS)
+            {
+                return;
+            }
+            Application.Current?.Dispatcher.InvokeAsync(() => UpdateMicIcon(isMuted, false, false));
+        };
+        AudioDeviceHelper.InputMuteChanged += _inputMuteChangedHandler;
 
         // フェイルセーフ用ポーリング
         _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _pollTimer.Tick += (s, e) => PollAudioStateAsync();
 
-        // マイク状態・発光検知用ポーリング
+        // マイク発光検知用ポーリング（EnableMicGlow 有効かつ非ミュート時のみ稼働）
         _micPollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _micPollTimer.Tick += (s, e) => PollMicAudioStateAsync();
 
@@ -435,7 +476,7 @@ public class SwiftVolumeTrayManager : IDisposable
                     UpdateIcons(force: true);
                     UpdateMicIcon(force: true);
                     _pollTimer.Start();
-                    _micPollTimer.Start();
+                    SyncMicPollTimerState();
                 });
 
                 RestoreAllDeviceVolumesAsync();
@@ -465,6 +506,18 @@ public class SwiftVolumeTrayManager : IDisposable
                 bool muted = AudioDeviceHelper.GetIsMuted();
                 Application.Current?.Dispatcher.InvokeAsync(() => UpdateIcons(vol, muted, false));
 
+                // マイクミュート状態の低頻度フェイルセーフ同期（キャッシュ済みエンドポイント参照のため COM 生成ゼロ）
+                var settings = _settingsAccessor();
+                if (settings.ShowMicTrayIcon
+                    && (Environment.TickCount64 - Interlocked.Read(ref _lastExplicitMicMuteTicks)) >= MIC_MUTE_POLL_GRACE_MS)
+                {
+                    bool micMuted = AudioDeviceHelper.GetIsInputMuted();
+                    if (!_hasInitializedMicState || micMuted != _lastMicMuted)
+                    {
+                        Application.Current?.Dispatcher.InvokeAsync(() => UpdateMicIcon(micMuted, false, false));
+                    }
+                }
+
                 // FxSound を既定で使用中の場合、出力先裏デバイスの変化を常時二重検知
                 string defName = AudioDeviceHelper.GetDefaultDeviceName();
                 if (defName.Contains("FxSound", StringComparison.OrdinalIgnoreCase))
@@ -489,11 +542,38 @@ public class SwiftVolumeTrayManager : IDisposable
         });
     }
 
+    /// <summary>
+    /// マイク発光検知用 250ms タイマーを稼働させるべきかどうかを判定します。
+    /// 発光機能 OFF またはマイクミュート中は完全停止し、不要なバックグラウンド起床をゼロにします。
+    /// </summary>
+    internal static bool ShouldRunMicGlowPollTimer(bool isStarted, bool isSuspended, bool showMicTrayIcon, bool enableMicGlow, bool isMicMuted)
+    {
+        return isStarted && !isSuspended && showMicTrayIcon && enableMicGlow && !isMicMuted;
+    }
+
+    private void SyncMicPollTimerState()
+    {
+        var settings = _settingsAccessor();
+        bool shouldRun = ShouldRunMicGlowPollTimer(_isStarted, _isSuspended, settings.ShowMicTrayIcon, settings.EnableMicGlow, _lastMicMuted);
+        if (shouldRun)
+        {
+            if (!_micPollTimer.IsEnabled) _micPollTimer.Start();
+        }
+        else
+        {
+            if (_micPollTimer.IsEnabled) _micPollTimer.Stop();
+        }
+    }
+
     private void PollMicAudioStateAsync()
     {
         if (_isSuspended) return;
         var settings = _settingsAccessor();
-        if (!settings.ShowMicTrayIcon) return;
+        if (!ShouldRunMicGlowPollTimer(_isStarted, _isSuspended, settings.ShowMicTrayIcon, settings.EnableMicGlow, _lastMicMuted))
+        {
+            _micPollTimer.Stop();
+            return;
+        }
 
         if (Interlocked.CompareExchange(ref _isMicPolling, 1, 0) != 0) return;
 
@@ -507,11 +587,22 @@ public class SwiftVolumeTrayManager : IDisposable
 
             try
             {
-                bool isMuted = AudioDeviceHelper.GetIsInputMuted();
+                long genBeforePoll = Interlocked.Read(ref _explicitMicMuteGeneration);
+                bool isMuted = _lastMicMuted;
+
                 float peak = 0f;
                 if (settings.EnableMicGlow && !isMuted)
                 {
-                    peak = _meteringService.GetDefaultInputPeakLevel();
+                    var monitorEngine = SwiftVolumeModule.Instance?.MonitorEngine;
+                    if (monitorEngine is { IsRunning: true })
+                    {
+                        // マイクモニタリング稼働中はインメモリのピーク値を直接参照（COMアクセス0回）
+                        peak = monitorEngine.CurrentPeakLevel;
+                    }
+                    else
+                    {
+                        peak = _meteringService.GetDefaultInputPeakLevel();
+                    }
                 }
 
                 long now = Environment.TickCount64;
@@ -523,8 +614,18 @@ public class SwiftVolumeTrayManager : IDisposable
                 // 発光ホールド: 検知後約300msはactiveを維持（点滅防止）
                 bool isActive = (now - Interlocked.Read(ref _lastMicActiveTicks)) < 300;
 
+                if (isActive == _lastMicActive && _hasInitializedMicState)
+                {
+                    return;
+                }
+
                 Application.Current?.Dispatcher.InvokeAsync(() =>
                 {
+                    // ポーリング中に明示的なマイクミュート操作が割り込んでいた場合は古い結果を破棄
+                    if (Interlocked.Read(ref _explicitMicMuteGeneration) != genBeforePoll)
+                    {
+                        return;
+                    }
                     UpdateMicIcon(isMuted, isActive, false);
                 });
             }
@@ -578,10 +679,11 @@ public class SwiftVolumeTrayManager : IDisposable
 
         InitMicIcon();
 
+        _isStarted = true;
         _lastSpeakerVol = -1f; // 状態キャッシュをリセット
         _currentMicIconKey = "";
         _pollTimer.Start();
-        _micPollTimer.Start();
+        SyncMicPollTimerState();
         UpdateIcons(force: true);
         UpdateMicIcon(force: true);
 
@@ -708,6 +810,23 @@ public class SwiftVolumeTrayManager : IDisposable
 
     private void StartFxSoundStartupWatchdog()
     {
+        // FxSound 非導入環境では不要な起動時オーディオ列挙ループを実行しない
+        if (_fxSoundWatcher == null)
+        {
+            try
+            {
+                string initialDef = AudioDeviceHelper.GetDefaultDeviceName();
+                if (string.IsNullOrEmpty(initialDef) || !initialDef.Contains("FxSound", StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+            }
+            catch
+            {
+                return;
+            }
+        }
+
         // Windows再起動時やアプリ再起動時の FxSound 遅延起動・音量リセットを監視し、設定音量を確実に維持
         Task.Run(async () =>
         {
@@ -793,6 +912,7 @@ public class SwiftVolumeTrayManager : IDisposable
 
     private void StopInternal()
     {
+        _isStarted = false;
         try { _pollTimer.Stop(); } catch { }
         try { _micPollTimer.Stop(); } catch { }
 
@@ -842,9 +962,16 @@ public class SwiftVolumeTrayManager : IDisposable
             var settings = _settingsAccessor();
             if (settings.MiddleClickMuteAll)
             {
-                var (vol, muted) = AudioDeviceHelper.ToggleMute();
-                UpdateIconsExplicit(vol, muted);
-                _onVolumeChanged?.Invoke(vol, muted);
+                _ = Task.Run(() =>
+                {
+                    try
+                    {
+                        var (vol, muted) = AudioDeviceHelper.ToggleMute();
+                        UpdateIconsExplicit(vol, muted);
+                        _onVolumeChanged?.Invoke(vol, muted);
+                    }
+                    catch { }
+                });
             }
         };
         _speakerIcon.PreviewMouseWheel += (s, e) =>
@@ -853,10 +980,17 @@ public class SwiftVolumeTrayManager : IDisposable
             if (!settings.EnableTaskbarVolumeWheel) return;
 
             float delta = e.Delta > 0 ? 1.0f : -1.0f;
-            float newVol = AudioDeviceHelper.StepVolume(delta);
-            bool isMuted = AudioDeviceHelper.GetIsMuted();
-            _onVolumeChanged?.Invoke(newVol, isMuted);
-            UpdateIcons(newVol, isMuted, true);
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    float newVol = AudioDeviceHelper.StepVolume(delta);
+                    bool isMuted = AudioDeviceHelper.GetIsMuted();
+                    _onVolumeChanged?.Invoke(newVol, isMuted);
+                    UpdateIcons(newVol, isMuted, true);
+                }
+                catch { }
+            });
         };
         try { _speakerIcon.ForceCreate(); } catch { }
     }
@@ -890,10 +1024,16 @@ public class SwiftVolumeTrayManager : IDisposable
 
         _micIcon.TrayMiddleMouseDown += (s, e) =>
         {
-            bool newMuted = AudioDeviceHelper.ToggleAllInputMute();
-            _lastMicMuted = newMuted;
-            UpdateMicIcon(explicitMuted: newMuted, explicitActive: false, force: true);
-            _onMicMuteChanged?.Invoke(newMuted);
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    bool newMuted = AudioDeviceHelper.ToggleAllInputMute();
+                    SyncExplicitMicMuteState(newMuted);
+                    _onMicMuteChanged?.Invoke(newMuted);
+                }
+                catch { }
+            });
         };
 
         UpdateMicVisibility();
@@ -918,6 +1058,7 @@ public class SwiftVolumeTrayManager : IDisposable
             try { _micIcon.ForceCreate(); } catch { }
             UpdateMicIcon(force: true);
         }
+        SyncMicPollTimerState();
     }
 
     public void UpdateSettings()
@@ -1045,9 +1186,30 @@ public class SwiftVolumeTrayManager : IDisposable
         {
             var inTask = Task.Run(() => _deviceService.GetSafeInputDevices());
             var outTask = Task.Run(() => _deviceService.GetSafeOutputDevices());
-            await Task.WhenAll(inTask, outTask);
+            var metaTask = Task.Run(() =>
+            {
+                string activeOutId = AudioDeviceHelper.GetDefaultOutputDeviceId();
+                string activeInId = AudioDeviceHelper.GetDefaultInputDeviceId();
+                string defName = AudioDeviceHelper.GetDefaultDeviceName();
+                string? fxId = null;
+                string? fxName = null;
+                if (defName.Contains("FxSound", StringComparison.OrdinalIgnoreCase))
+                {
+                    var (fid, fname) = AudioDeviceHelper.GetFxSoundOutputDevice();
+                    fxId = fid;
+                    fxName = fname;
+                }
+                return (activeOutId, activeInId, defName, fxId, fxName);
+            });
+            await Task.WhenAll(inTask, outTask, metaTask);
             _cachedInputDevices = inTask.Result;
             _cachedOutputDevices = outTask.Result;
+            var meta = metaTask.Result;
+            _cachedActiveOutputId = meta.activeOutId;
+            _cachedActiveInputId = meta.activeInId;
+            _cachedDefaultDeviceName = meta.defName;
+            _cachedFxActiveId = meta.fxId;
+            _cachedFxActiveName = meta.fxName;
         }
         catch { }
     }
@@ -1058,19 +1220,11 @@ public class SwiftVolumeTrayManager : IDisposable
 
         var loc = SanmiToys.Core.Services.LocalizationService.Instance;
 
-        // 最新の既定デバイスおよび FxSound 裏デバイスを即時取得して実態と100%一致させる
-        string activeOutId = AudioDeviceHelper.GetDefaultOutputDeviceId();
-        string activeInId = AudioDeviceHelper.GetDefaultInputDeviceId();
-        string defaultDevName = AudioDeviceHelper.GetDefaultDeviceName();
-
-        string? fxActiveId = null;
-        string? fxActiveName = null;
-        if (defaultDevName.Contains("FxSound", StringComparison.OrdinalIgnoreCase))
-        {
-            var (fid, fname) = AudioDeviceHelper.GetFxSoundOutputDevice();
-            fxActiveId = fid;
-            fxActiveName = fname;
-        }
+        // UIスレッドで同期COM呼び出しを避けるため、バックグラウンドで最新化したキャッシュを使用
+        string activeOutId = _cachedActiveOutputId;
+        string activeInId = _cachedActiveInputId;
+        string? fxActiveId = _cachedFxActiveId;
+        string? fxActiveName = _cachedFxActiveName;
 
         // 1. 既定のマイク 一覧
         try
@@ -1327,6 +1481,20 @@ public class SwiftVolumeTrayManager : IDisposable
         catch { }
     }
 
+    /// <summary>
+    /// UI 操作・ホットキー・トレイ中クリックなど明示的なマイクミュート操作の結果をトレイ状態へ即時同期し、
+    /// 直後のバックグラウンドポーリングによる二重通知・二重 SE 再生を防止します。
+    /// </summary>
+    /// <param name="isMuted">新しいマイクミュート状態</param>
+    public void SyncExplicitMicMuteState(bool isMuted)
+    {
+        Interlocked.Increment(ref _explicitMicMuteGeneration);
+        Interlocked.Exchange(ref _lastExplicitMicMuteTicks, Environment.TickCount64);
+        _lastMicMuted = isMuted;
+        _hasInitializedMicState = true;
+        UpdateMicIcon(explicitMuted: isMuted, explicitActive: false, force: true);
+    }
+
     public void UpdateMicIcon(bool? explicitMuted = null, bool? explicitActive = null, bool force = false)
     {
         if (Application.Current != null && !Application.Current.Dispatcher.CheckAccess())
@@ -1363,11 +1531,13 @@ public class SwiftVolumeTrayManager : IDisposable
                 _lastMicActive = isActive;
                 UpdateMicIconGraphic(isMuted, isActive);
 
-                if (muteChanged && !force && _hasInitializedMicState)
+                bool withinExplicitGrace = (Environment.TickCount64 - Interlocked.Read(ref _lastExplicitMicMuteTicks)) < MIC_MUTE_POLL_GRACE_MS;
+                if (muteChanged && !force && _hasInitializedMicState && !withinExplicitGrace)
                 {
                     _onMicMuteChanged?.Invoke(isMuted);
                 }
                 _hasInitializedMicState = true;
+                SyncMicPollTimerState();
             }
         }
         catch { }
@@ -1377,23 +1547,7 @@ public class SwiftVolumeTrayManager : IDisposable
     private string _currentIconKey = "";
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> _pngBytesCache = new();
 
-    private static bool IsSystemDarkTheme()
-    {
-        try
-        {
-            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            if (key != null)
-            {
-                var val = key.GetValue("SystemUsesLightTheme");
-                if (val is int lightTheme)
-                {
-                    return lightTheme == 0;
-                }
-            }
-        }
-        catch { }
-        return true; // 既定はダークテーマ
-    }
+    private static bool IsSystemDarkTheme() => !SanmiToys.Core.Services.SystemThemeService.Instance.IsSystemLightTheme;
 
     private void UpdateSpeakerIconGraphic(float volume, bool isMuted)
     {
@@ -1427,7 +1581,13 @@ public class SwiftVolumeTrayManager : IDisposable
         var icon = CreateFreshSpeakerIcon(cacheKey);
         if (icon != null)
         {
+            var oldIcon = _currentSpeakerDrawingIcon;
+            _currentSpeakerDrawingIcon = icon;
             try { _speakerIcon.Icon = icon; } catch { }
+            if (oldIcon != null && !ReferenceEquals(oldIcon, icon))
+            {
+                try { oldIcon.Dispose(); } catch { }
+            }
             SafeSetIconVisibility(_speakerIcon, Visibility.Visible);
             Debug.WriteLine($"[SV-ICON] Set Fresh Icon: {cacheKey} (vol={vol})");
         }
@@ -1454,13 +1614,20 @@ public class SwiftVolumeTrayManager : IDisposable
             bool isDarkTheme = cacheKey.StartsWith("spk_white", StringComparison.OrdinalIgnoreCase);
             bool isMute = cacheKey.EndsWith("_0", StringComparison.OrdinalIgnoreCase);
 
-            // 1024x1024の元画像段階で非アクティブな暗色グレー波（R=67）を透明化
-            // (リサイズ前に行うことでアンチエイリアスの破綻や波の欠落を完全防止)
-            using var cleanOrig = (System.Drawing.Bitmap)origBitmap.Clone();
+            // まず 64x64 へ高品質縮小してから非アクティブ暗色グレー波を透明化し、4MB LOH アロケーションを根絶
+            using var workingBitmap = new System.Drawing.Bitmap(64, 64, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (var wg = System.Drawing.Graphics.FromImage(workingBitmap))
+            {
+                wg.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                wg.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+                wg.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                wg.DrawImage(origBitmap, 0, 0, 64, 64);
+            }
+
             if (!isMute)
             {
-                var rect = new System.Drawing.Rectangle(0, 0, cleanOrig.Width, cleanOrig.Height);
-                var data = cleanOrig.LockBits(rect, System.Drawing.Imaging.ImageLockMode.ReadWrite, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                var rect = new System.Drawing.Rectangle(0, 0, workingBitmap.Width, workingBitmap.Height);
+                var data = workingBitmap.LockBits(rect, System.Drawing.Imaging.ImageLockMode.ReadWrite, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
                 int totalBytes = data.Height * data.Stride;
                 byte[] pixelBuffer = new byte[totalBytes];
                 System.Runtime.InteropServices.Marshal.Copy(data.Scan0, pixelBuffer, 0, totalBytes);
@@ -1483,7 +1650,7 @@ public class SwiftVolumeTrayManager : IDisposable
                 }
 
                 System.Runtime.InteropServices.Marshal.Copy(pixelBuffer, 0, data.Scan0, totalBytes);
-                cleanOrig.UnlockBits(data);
+                workingBitmap.UnlockBits(data);
             }
 
             using var resizedBitmap = new System.Drawing.Bitmap(32, 32, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
@@ -1492,7 +1659,7 @@ public class SwiftVolumeTrayManager : IDisposable
                 g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
                 g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
-                g.DrawImage(cleanOrig, 0, 0, 32, 32);
+                g.DrawImage(workingBitmap, 0, 0, 32, 32);
             }
 
             using var ms = new MemoryStream();
@@ -1544,8 +1711,14 @@ public class SwiftVolumeTrayManager : IDisposable
         var icon = CreateFreshMicIcon(cacheKey);
         if (icon != null)
         {
-            _micIcon.Icon = icon;
-            _micIcon.Visibility = Visibility.Visible;
+            var oldIcon = _currentMicDrawingIcon;
+            _currentMicDrawingIcon = icon;
+            try { _micIcon.Icon = icon; } catch { }
+            if (oldIcon != null && !ReferenceEquals(oldIcon, icon))
+            {
+                try { oldIcon.Dispose(); } catch { }
+            }
+            SafeSetIconVisibility(_micIcon, Visibility.Visible);
             Debug.WriteLine($"[SV-MIC-ICON] Set Fresh Mic Icon: {cacheKey} (muted={isMuted}, active={isActive})");
         }
     }
@@ -1636,7 +1809,28 @@ public class SwiftVolumeTrayManager : IDisposable
 
     public void Dispose()
     {
+        try { AudioDeviceHelper.MasterVolumeChanged -= _masterVolumeChangedHandler; } catch { }
+        try { AudioDeviceHelper.DefaultDeviceChanged -= _defaultDeviceChangedHandler; } catch { }
+        try { AudioDeviceHelper.InputMuteChanged -= _inputMuteChangedHandler; } catch { }
         try { Stop(); } catch { }
+        try
+        {
+            _fxSoundWatcher?.Dispose();
+            _fxSoundWatcher = null;
+        }
+        catch { }
+        try
+        {
+            _currentSpeakerDrawingIcon?.Dispose();
+            _currentSpeakerDrawingIcon = null;
+        }
+        catch { }
+        try
+        {
+            _currentMicDrawingIcon?.Dispose();
+            _currentMicDrawingIcon = null;
+        }
+        catch { }
         try
         {
             _speakerIcon?.Dispose();
