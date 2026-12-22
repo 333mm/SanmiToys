@@ -45,7 +45,7 @@ public partial class SwiftVolumeSettingsView : System.Windows.Controls.UserContr
         PlayMicMuteSoundSwitch.IsChecked = _settings.PlayMicMuteSound;
 
         EnableMicMonitoringSwitch.IsChecked = _settings.EnableMicMonitoring;
-        MicMonitoringOptionsPanel.Visibility = _settings.EnableMicMonitoring ? Visibility.Visible : Visibility.Collapsed;
+        MicMonitoringOptionsPanel.IsEnabled = _settings.EnableMicMonitoring;
         MicMonitoringVolumeSlider.Value = _settings.MicMonitoringVolumePercent;
         MicMonitoringVolumeText.Text = $"{_settings.MicMonitoringVolumePercent}%";
         EnableMicNoiseGateSwitch.IsChecked = _settings.EnableMicNoiseGate;
@@ -237,7 +237,7 @@ public partial class SwiftVolumeSettingsView : System.Windows.Controls.UserContr
 
         bool prevMonitoring = _settings.EnableMicMonitoring;
         _settings.EnableMicMonitoring = EnableMicMonitoringSwitch.IsChecked == true;
-        MicMonitoringOptionsPanel.Visibility = _settings.EnableMicMonitoring ? Visibility.Visible : Visibility.Collapsed;
+        MicMonitoringOptionsPanel.IsEnabled = _settings.EnableMicMonitoring;
 
         bool prevNoiseGate = _settings.EnableMicNoiseGate;
         _settings.EnableMicNoiseGate = EnableMicNoiseGateSwitch.IsChecked == true;
@@ -324,6 +324,17 @@ public partial class SwiftVolumeSettingsView : System.Windows.Controls.UserContr
                 _module.MonitorEngine?.Restart();
             }
         }
+    }
+
+    private void OnMonitoringCardsSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged || sender is not Grid cards) return;
+        bool sideBySide = e.NewSize.Width >= 650;
+        cards.ColumnDefinitions[1].Width = sideBySide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        Grid.SetRow(NoiseGateCard, sideBySide ? 0 : 1);
+        Grid.SetColumn(NoiseGateCard, sideBySide ? 1 : 0);
+        MonitoringCard.Margin = new Thickness(0, 0, sideBySide ? 6 : 0, 14);
+        NoiseGateCard.Margin = new Thickness(sideBySide ? 6 : 0, 0, 0, 14);
     }
 
     private void OnMicNoiseGateThresholdChanged(object sender, RoutedPropertyChangedEventArgs<double> e)

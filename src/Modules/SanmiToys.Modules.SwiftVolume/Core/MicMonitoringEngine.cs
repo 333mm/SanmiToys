@@ -12,7 +12,7 @@ using SanmiToys.Modules.SwiftVolume.Models;
 namespace SanmiToys.Modules.SwiftVolume.Core;
 
 /// <summary>
-/// WASAPI Event-Driven 方式による超低遅延（約10〜15ms）マイクモニタリング（サイドトーン）エンジン
+/// WASAPI Event-Driven 方式による低遅延マイクモニタリング（サイドトーン）エンジン
 /// </summary>
 public class MicMonitoringEngine : IDisposable
 {
@@ -394,7 +394,7 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
     private double _resampleT = 2.0;
     private bool _hasResampleHistory;
 
-    // 最新のインターリーブされたステレオ float サンプルを蓄積するリングバッファ (80ms 分)
+    // 最新のインターリーブされたステレオ float サンプルを蓄積するリングバッファ
     private readonly float[] _ringBuffer;
     private readonly int _ringCapacity;
     private readonly int _prebufferTargetFrames;
@@ -405,6 +405,8 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
     private int _writePos;
     private int _readPos;
     private int _availableFrames; // ステレオフレーム単位 (L+R で 1フレーム)
+    private int _largestReadFrames;
+    private readonly int _fadeFrames;
     private bool _isPrebuffering = true;
     private readonly object _bufferLock = new();
 
@@ -437,17 +439,17 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
     public float CurrentPeakLevel => Volatile.Read(ref _currentPeakLevel);
 
     /// <summary>
-    /// プリバッファリング目標フレーム数（約 6ms 分）を取得します。
+    /// プリバッファリングの最低目標フレーム数を取得します。
     /// </summary>
     public int PrebufferTargetFrames => _prebufferTargetFrames;
 
     /// <summary>
-    /// 遅延蓄積の強制スキップ上限フレーム数（約 24ms 分）を取得します。
+    /// 遅延蓄積の強制スキップ上限の基準値を取得します。
     /// </summary>
     public int MaxLatencyFrames => _maxLatencyFrames;
 
     /// <summary>
-    /// 無音区間での穏やかな遅延収束を発動する閾値フレーム数（約 14ms 分）を取得します。
+    /// 無音区間で遅延収束を発動する閾値の基準値を取得します。
     /// </summary>
     public int SoftTrimTriggerFrames => _softTrimTriggerFrames;
 
@@ -495,21 +497,16 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
         _outputIsFloat = outputFormat.Encoding == WaveFormatEncoding.IeeeFloat ||
                          (outputFormat.Encoding == WaveFormatEncoding.Extensible && outputFormat.BitsPerSample == 32);
 
-        // バッファ容量: 80ms 分のステレオフレームを確保（遅延蓄積を防ぎつつジッター吸収）
-        int ringFrames = Math.Max(1024, (int)(_outputSampleRate * 0.080));
+        int ringFrames = Math.Max(1024, _outputSampleRate * 120 / 1000);
         _ringCapacity = ringFrames * 2; // ステレオ (L, R)
         _ringBuffer = new float[_ringCapacity];
 
-        // プリバッファ目標値: 約 6ms 分の最小安全クッション（飢餓ループを防ぎつつ超低遅延を維持）
-        _prebufferTargetFrames = Math.Max(64, _outputSampleRate * 6 / 1000);
-
-        // 遅延収束パラメータ:
-        // - 無音/小音量区間でのソフト収束: 14ms 超で 8ms へ静かに戻し、クロックドリフト蓄積を無音のうちに解消
-        // - ハードキャップ: 24ms 超で 10ms へクロスフェード付きスキップし、常に超低遅延を保証
-        _softTrimTriggerFrames = Math.Max(_prebufferTargetFrames + 64, _outputSampleRate * 14 / 1000);
-        _softTrimTargetFrames = Math.Max(_prebufferTargetFrames, _outputSampleRate * 8 / 1000);
-        _maxLatencyFrames = Math.Max(_softTrimTriggerFrames + 64, _outputSampleRate * 24 / 1000);
-        _hardTrimTargetFrames = Math.Max(_prebufferTargetFrames, _outputSampleRate * 10 / 1000);
+        _prebufferTargetFrames = _outputSampleRate * 20 / 1000;
+        _softTrimTriggerFrames = _outputSampleRate * 36 / 1000;
+        _softTrimTargetFrames = _outputSampleRate * 24 / 1000;
+        _maxLatencyFrames = _outputSampleRate * 56 / 1000;
+        _hardTrimTargetFrames = _outputSampleRate * 32 / 1000;
+        _fadeFrames = _outputSampleRate * 2 / 1000;
 
         // ノイズゲートパラメータの事前計算 (Attack 2ms, Release 50ms, Hold 150ms)
         _attackStep = 1.0f / Math.Max(1, (int)(0.002f * _outputSampleRate));
@@ -541,6 +538,7 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
             _readPos = 0;
             _availableFrames = 0;
             _isPrebuffering = true;
+            _largestReadFrames = 0;
             _gateCurrentGain = _noiseGateEnabled ? 0.0f : 1.0f;
             _gateHoldCounter = 0;
             _hasResampleHistory = false;
@@ -781,25 +779,23 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
                 }
             }
 
-            if (_isPrebuffering && _availableFrames >= _prebufferTargetFrames)
+            // 1回の再生要求を満たせる分を残してから余剰を詰める。
+            int refillFrames = GetRefillTargetFrames();
+            int extraFrames = refillFrames - _prebufferTargetFrames;
+            if (!_isPrebuffering && _availableFrames > _softTrimTriggerFrames + extraFrames && batchPeak < 0.004f)
             {
-                _isPrebuffering = false;
+                TrimExcessFramesLocked(_softTrimTargetFrames + extraFrames);
             }
 
-            // 1. 無音または極小音量区間（batchPeak < 0.004）でのソフト収束:
-            //    クロックドリフトや一時的な負荷で 14ms 超まで溜まった余剰遅延を、息継ぎの間に無ノイズで 8ms へ収束させる
-            if (!_isPrebuffering && _availableFrames > _softTrimTriggerFrames && batchPeak < 0.004f)
+            if (_availableFrames > _maxLatencyFrames + extraFrames)
             {
-                TrimExcessFramesLocked(_softTrimTargetFrames);
-            }
-
-            // 2. ハードキャップ: 24ms を超える滞留は即座に 10ms へスキップ（先頭16サンプルをクロスフェードして段差除去）
-            if (_availableFrames > _maxLatencyFrames)
-            {
-                TrimExcessFramesLocked(_hardTrimTargetFrames);
+                TrimExcessFramesLocked(_hardTrimTargetFrames + extraFrames);
             }
         }
     }
+
+    private int GetRefillTargetFrames() => Math.Min(_ringCapacity / 2,
+        Math.Max(_prebufferTargetFrames, _largestReadFrames + _outputSampleRate * 8 / 1000));
 
     private void TrimExcessFramesLocked(int targetFrames)
     {
@@ -813,7 +809,7 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
         _readPos = (_readPos + skip * 2) % _ringCapacity;
         _availableFrames = targetFrames;
 
-        int blendFrames = Math.Min(16, _availableFrames);
+        int blendFrames = Math.Min(_fadeFrames, _availableFrames);
         int blendPos = _readPos;
         for (int b = 0; b < blendFrames; b++)
         {
@@ -909,9 +905,10 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
 
         lock (_bufferLock)
         {
+            _largestReadFrames = Math.Max(_largestReadFrames, Math.Min(totalFramesRequested, _ringCapacity / 2));
             if (_isPrebuffering)
             {
-                if (_availableFrames >= _prebufferTargetFrames)
+                if (_availableFrames >= GetRefillTargetFrames())
                 {
                     _isPrebuffering = false;
                 }
@@ -921,7 +918,7 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
                     int outIdx = offset;
                     if (_lastOutL != 0f || _lastOutR != 0f)
                     {
-                        int fadeFrames = Math.Min(16, totalFramesRequested);
+                        int fadeFrames = Math.Min(_fadeFrames, totalFramesRequested);
                         for (int f = 0; f < fadeFrames; f++)
                         {
                             float ramp = (fadeFrames - 1 - f) / (float)fadeFrames;
@@ -948,14 +945,14 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
             int framesToRead = Math.Min(totalFramesRequested, _availableFrames);
             int outByteIdx = offset;
 
-            // アンダーラン直後からの復帰時は 16 サンプルでフェードインしてクリック音を防止
+            // データの途切れと復帰の境目には短いフェードを入れる。
             bool needFadeIn = _wasUnderflow && framesToRead > 0;
-            int fadeInFrames = Math.Min(16, framesToRead);
+            int fadeInFrames = Math.Min(_fadeFrames, framesToRead);
 
             for (int f = 0; f < framesToRead; f++)
             {
-                float left = _ringBuffer[_readPos] * vol;
-                float right = _ringBuffer[_readPos + 1] * vol;
+                float left = _ringBuffer[_readPos];
+                float right = _ringBuffer[_readPos + 1];
                 _readPos = (_readPos + 2) % _ringCapacity;
 
                 if (_noiseGateEnabled)
@@ -993,6 +990,8 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
                     right *= ramp;
                 }
 
+                left *= vol;
+                right *= vol;
                 WriteSampleToBuffer(buffer, outByteIdx, left, right, bytesPerSample);
                 outByteIdx += frameSize;
 
@@ -1002,14 +1001,14 @@ public class LowLatencyMonitorWaveProvider : IWaveProvider
             _availableFrames -= framesToRead;
 
             // マイクデータ不足（アンダーラン）時:
-            // 突然の 0 切断を避け、直前のサンプルから 0 へ 16 サンプルでスムーズにフェードアウトし、
+            // 突然の 0 切断を避け、直前のサンプルから 0 へフェードアウトし、
             // 次回周期での連続アンダーラン（0msマージン飢餓ループ）を防ぐためプリバッファ待機へ移行
             int remainingFrames = totalFramesRequested - framesToRead;
             if (remainingFrames > 0)
             {
                 _wasUnderflow = true;
                 _isPrebuffering = true;
-                int fadeOutFrames = Math.Min(16, remainingFrames);
+                int fadeOutFrames = Math.Min(_fadeFrames, remainingFrames);
                 for (int f = 0; f < fadeOutFrames; f++)
                 {
                     float ramp = (fadeOutFrames - 1 - f) / (float)fadeOutFrames;

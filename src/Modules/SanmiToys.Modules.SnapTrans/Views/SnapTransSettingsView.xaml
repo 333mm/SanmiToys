@@ -7,187 +7,42 @@
              xmlns:loc="clr-namespace:SanmiToys.Core.Markup;assembly=SanmiToys.Core"
              mc:Ignorable="d" 
              d:DesignHeight="800" d:DesignWidth="800">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,28">
-        <StackPanel MaxWidth="860" HorizontalAlignment="Stretch">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,18,24,28">
+        <StackPanel Style="{DynamicResource SettingsPageContent}">
 
-            <!-- Header Card -->
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="12"
-                    Padding="20,16"
-                    Margin="0,0,0,22">
+<Border Style="{DynamicResource SettingsHero}">
                 <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
+                    <Border CornerRadius="19" Background="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.09" IsHitTestVisible="False"/>
+                    <Grid Margin="22,20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
 
-                    <Border Width="48" Height="48" CornerRadius="11"
-                            Background="#1C8B5CF6"
-                            BorderBrush="#388B5CF6"
-                            BorderThickness="1"
-                            Margin="0,0,16,0" VerticalAlignment="Center">
-                        <ui:SymbolIcon Symbol="Translate24" FontSize="22" Foreground="#8B5CF6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
+                        <Border Style="{DynamicResource SettingsHeroIconPlate}">
+                            <ui:SymbolIcon Symbol="Translate24" FontSize="22" Foreground="#8B5CF6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
 
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                        <TextBlock Text="{loc:Loc SnapTrans_Name}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc SnapTrans_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
-                    </StackPanel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock x:Name="ModuleHeading" Text="{loc:Loc SnapTrans_Name}" Style="{DynamicResource SettingsHeroTitle}"/>
+                            <TextBlock Text="{loc:Loc SnapTrans_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
 
-                    <ui:ToggleSwitch Grid.Column="2" x:Name="EnableSwitch" Checked="OnEnableChanged" Unchecked="OnEnableChanged" VerticalAlignment="Center"/>
+                        <ui:ToggleSwitch Grid.Column="2" x:Name="EnableSwitch" AutomationProperties.Name="{Binding Text, ElementName=ModuleHeading}" Checked="OnEnableChanged" Unchecked="OnEnableChanged" VerticalAlignment="Center"/>
+                    </Grid>
                 </Grid>
             </Border>
 
-            <!-- Section 1: 画面キャプチャ -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon Symbol="Crop24" FontSize="15" Foreground="#8B5CF6" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc SnapTrans_ShortcutSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,22">
+            <!-- 翻訳エンジンと言語 -->
+            <Border Style="{DynamicResource SettingsCard}">
                 <StackPanel>
-                    <!-- キャプチャ開始ホットキー -->
-                    <Grid Margin="18,14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="{loc:Loc SnapTrans_CaptureHotkey}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                            <TextBlock Text="{loc:Loc SnapTrans_CaptureHotkey_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" HorizontalAlignment="Right">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <ui:TextBox x:Name="HotkeyInputBox"
-                                            Width="200"
-                                            IsReadOnly="True"
-                                            InputMethod.IsInputMethodEnabled="False"
-                                            Cursor="Hand"
-                                            TextAlignment="Center"
-                                            FontWeight="SemiBold"
-                                            FontSize="13"
-                                            PreviewKeyDown="OnHotkeyInputBoxPreviewKeyDown"
-                                            PreviewKeyUp="OnHotkeyInputBoxPreviewKeyUp"
-                                            GotFocus="OnHotkeyInputBoxGotFocus"
-                                            LostFocus="OnHotkeyInputBoxLostFocus"/>
-                                <ui:Button Icon="{ui:SymbolIcon Dismiss16}"
-                                           Appearance="Secondary"
-                                           Margin="8,0,0,0"
-                                           ToolTip="{loc:Loc Common_Clear}"
-                                           Click="OnClearHotkeyClicked"/>
-                            </StackPanel>
-                            <TextBlock x:Name="HotkeyStatusText"
-                                       Foreground="#EF4444"
-                                       FontSize="11"
-                                       Margin="0,4,0,0"
-                                       TextAlignment="Right"
-                                       Visibility="Collapsed"/>
-                        </StackPanel>
-                    </Grid>
-
-                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
-
-                    <!-- スニッピング翻訳を試す -->
-                    <Grid Margin="18,14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="{loc:Loc SnapTrans_Test_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                            <TextBlock Text="{loc:Loc SnapTrans_Test_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                        </StackPanel>
-                        <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Crop24}" Content="{loc:Loc SnapTrans_Test_Btn}" Appearance="Primary" VerticalAlignment="Center" Click="OnTriggerSnippingClicked"/>
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <!-- Section 2: テキスト選択ミニポップアップ -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon Symbol="CursorHover24" FontSize="15" Foreground="#8B5CF6" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc SnapTrans_SelectionToolbarSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,22">
-                <StackPanel>
-                    <!-- 親スイッチ: ミニポップアップを表示 -->
-                    <Grid Margin="18,14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="{loc:Loc SnapTrans_EnableSelectionToolbar}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                            <TextBlock Text="{loc:Loc SnapTrans_EnableSelectionToolbar_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                        </StackPanel>
-                        <ui:ToggleSwitch Grid.Column="1" x:Name="EnableSelectionToolbarSwitch" VerticalAlignment="Center" Checked="OnEnableSelectionToolbarChanged" Unchecked="OnEnableSelectionToolbarChanged"/>
-                    </Grid>
-
-                    <!-- 子設定: 選択ポップアップ詳細 -->
-                    <Border x:Name="SelectionToolbarOptionsPanel"
-                            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
-                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                            BorderThickness="0,1,0,0"
-                            CornerRadius="0,0,10,10">
-                        <StackPanel>
-                            <Grid Margin="32,12,18,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="{loc:Loc SnapTrans_EnableDoubleClick}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                                    <TextBlock Text="{loc:Loc SnapTrans_EnableDoubleClick_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <ui:ToggleSwitch Grid.Column="1" x:Name="EnableDoubleClickSwitch" VerticalAlignment="Center" Checked="OnEnableDoubleClickChanged" Unchecked="OnEnableDoubleClickChanged"/>
-                            </Grid>
-
-                            <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="32,0,18,0"/>
-
-                            <Grid Margin="32,12,18,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="{loc:Loc SnapTrans_SelectionModifier}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                                    <TextBlock Text="{loc:Loc SnapTrans_SelectionModifier_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <ComboBox Grid.Column="1" x:Name="SelectionModifierCombo" Width="190" VerticalAlignment="Center" SelectionChanged="OnSelectionModifierChanged">
-                                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_None}"/>
-                                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Ctrl}"/>
-                                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Alt}"/>
-                                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Shift}"/>
-                                </ComboBox>
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </Border>
-
-            <!-- Section 3: 翻訳エンジンと言語 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon Symbol="Translate24" FontSize="15" Foreground="#8B5CF6" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc SnapTrans_TranslationSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,10">
-                <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon Symbol="Translate24" FontSize="16" Foreground="#8B5CF6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{loc:Loc SnapTrans_TranslationSection}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
                     <!-- 翻訳プロバイダー -->
                     <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>
@@ -284,18 +139,144 @@
                 </StackPanel>
             </ui:CardExpander>
 
-            <!-- Section 4: 翻訳後の動作 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon Symbol="ClipboardTask24" FontSize="15" Foreground="#8B5CF6" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc SnapTrans_BehaviorSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,12">
+            <!-- 画面キャプチャ -->
+            <Border Style="{DynamicResource SettingsCard}">
                 <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon Symbol="Crop24" FontSize="16" Foreground="#8B5CF6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{loc:Loc SnapTrans_ShortcutSection}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
+                    <!-- キャプチャ開始ホットキー -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc SnapTrans_CaptureHotkey}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc SnapTrans_CaptureHotkey_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ui:TextBox x:Name="HotkeyInputBox"
+                                            Width="200"
+                                            IsReadOnly="True"
+                                            InputMethod.IsInputMethodEnabled="False"
+                                            Cursor="Hand"
+                                            TextAlignment="Center"
+                                            FontWeight="SemiBold"
+                                            FontSize="13"
+                                            PreviewKeyDown="OnHotkeyInputBoxPreviewKeyDown"
+                                            PreviewKeyUp="OnHotkeyInputBoxPreviewKeyUp"
+                                            GotFocus="OnHotkeyInputBoxGotFocus"
+                                            LostFocus="OnHotkeyInputBoxLostFocus"/>
+                                <ui:Button Icon="{ui:SymbolIcon Dismiss16}"
+                                           Appearance="Secondary"
+                                           Margin="8,0,0,0"
+                                           ToolTip="{loc:Loc Common_Clear}"
+                                           Click="OnClearHotkeyClicked"/>
+                            </StackPanel>
+                            <TextBlock x:Name="HotkeyStatusText"
+                                       Foreground="#EF4444"
+                                       FontSize="11"
+                                       Margin="0,4,0,0"
+                                       TextAlignment="Right"
+                                       Visibility="Collapsed"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
+                    <!-- スニッピング翻訳を試す -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc SnapTrans_Test_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc SnapTrans_Test_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Crop24}" Content="{loc:Loc SnapTrans_Test_Btn}" Appearance="Primary" VerticalAlignment="Center" Click="OnTriggerSnippingClicked"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- テキスト選択ミニポップアップ -->
+            <Border Style="{DynamicResource SettingsCard}">
+                <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon Symbol="CursorHover24" FontSize="16" Foreground="#8B5CF6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{loc:Loc SnapTrans_SelectionToolbarSection}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
+                    <!-- 親スイッチ: ミニポップアップを表示 -->
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc SnapTrans_EnableSelectionToolbar}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc SnapTrans_EnableSelectionToolbar_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="EnableSelectionToolbarSwitch" VerticalAlignment="Center" Checked="OnEnableSelectionToolbarChanged" Unchecked="OnEnableSelectionToolbarChanged"/>
+                    </Grid>
+
+                    <!-- 子設定: 選択ポップアップ詳細 -->
+                    <Border x:Name="SelectionToolbarOptionsPanel"
+                            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,1,0,0"
+                            CornerRadius="0,0,10,10">
+                        <StackPanel>
+                            <Grid Margin="32,12,18,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="{loc:Loc SnapTrans_EnableDoubleClick}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                    <TextBlock Text="{loc:Loc SnapTrans_EnableDoubleClick_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ui:ToggleSwitch Grid.Column="1" x:Name="EnableDoubleClickSwitch" VerticalAlignment="Center" Checked="OnEnableDoubleClickChanged" Unchecked="OnEnableDoubleClickChanged"/>
+                            </Grid>
+
+                            <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="32,0,18,0"/>
+
+                            <Grid Margin="32,12,18,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="{loc:Loc SnapTrans_SelectionModifier}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                    <TextBlock Text="{loc:Loc SnapTrans_SelectionModifier_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ComboBox Grid.Column="1" x:Name="SelectionModifierCombo" Width="190" VerticalAlignment="Center" SelectionChanged="OnSelectionModifierChanged">
+                                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_None}"/>
+                                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Ctrl}"/>
+                                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Alt}"/>
+                                    <ComboBoxItem Content="{loc:Loc FluidDrag_Mod_Shift}"/>
+                                </ComboBox>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- 翻訳後の動作 -->
+            <Border Style="{DynamicResource SettingsCard}">
+                <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon Symbol="ClipboardTask24" FontSize="16" Foreground="#8B5CF6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{loc:Loc SnapTrans_BehaviorSection}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
                     <!-- 親スイッチ: 自動でクリップボードにコピー -->
                     <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>

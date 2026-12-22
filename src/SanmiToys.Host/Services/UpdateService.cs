@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using SanmiToys.Core.Services;
 using Velopack;
@@ -30,7 +31,9 @@ public class UpdateService
 
     private readonly HttpClient _httpClient;
     public const string DefaultGitHubRepo = "333mm/SanmiToys";
+    internal const string PreDownloadSetting = "PreDownloadUpdates";
 
+    private readonly SemaphoreSlim _downloadLock = new(1, 1);
     private UpdateManager? _updateManager;
     private UpdateInfo? _latestUpdateInfo;
     private System.Threading.Timer? _periodicTimer;
@@ -38,6 +41,7 @@ public class UpdateService
 
     public UpdateCheckResult? LatestResult { get; private set; }
     public event Action<UpdateCheckResult>? UpdateFound;
+    internal event Action? UpdatePrepared;
 
     public void StartPeriodicUpdateCheck(Action<UpdateCheckResult>? onUpdateFound = null, TimeSpan? interval = null)
     {
@@ -52,7 +56,8 @@ public class UpdateService
         {
             try
             {
-                await CheckForUpdatesAsync();
+                var result = await CheckForUpdatesAsync();
+                await TryPrepareUpdateAsync(result);
             }
             catch (Exception ex)
             {
@@ -79,6 +84,10 @@ public class UpdateService
     }
 
     public bool IsVelopackInstalled => _updateManager?.IsInstalled ?? false;
+    internal bool CanPreDownloadUpdates => !IsStoreMode && _updateManager is { IsInstalled: true, IsPortable: false };
+
+    internal bool IsUpdatePrepared(string version) =>
+        _updateManager?.UpdatePendingRestart?.Version?.ToFullString() == version;
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
     private static extern int GetCurrentPackageFullName(ref int packageFullNameLength, System.Text.StringBuilder? packageFullName);
@@ -164,7 +173,7 @@ public class UpdateService
         string currentVersion = GetCurrentVersionString();
         UpdateCheckResult result;
 
-        if (IsRunningAsPackagedStoreApp())
+        if (IsStoreMode)
         {
             result = await CheckStoreUpdatesAsync(currentVersion);
         }
@@ -235,24 +244,22 @@ public class UpdateService
             return false;
         }
 
+        await _downloadLock.WaitAsync();
         try
         {
-            if (_latestUpdateInfo == null)
-            {
-                AppLogger.Info("UpdateService", "Checking for Velopack updates before download...");
-                _latestUpdateInfo = await _updateManager.CheckForUpdatesAsync();
-            }
-
-            if (_latestUpdateInfo == null)
+            var info = _latestUpdateInfo ?? await _updateManager.CheckForUpdatesAsync();
+            if (info == null)
             {
                 AppLogger.Warn("UpdateService", "No Velopack update available to download.");
                 return false;
             }
 
-            AppLogger.Info("UpdateService", $"Starting Velopack download for {_latestUpdateInfo.TargetFullRelease.Version.ToFullString()}...");
-            await _updateManager.DownloadUpdatesAsync(_latestUpdateInfo, p => progressCallback?.Invoke(p));
+            if (!IsUpdatePrepared(info.TargetFullRelease.Version.ToFullString()))
+                await _updateManager.DownloadUpdatesAsync(info, progressCallback);
+
+            SettingsService.Instance.Flush();
             AppLogger.Info("UpdateService", "Applying Velopack update and restarting...");
-            _updateManager.ApplyUpdatesAndRestart(_latestUpdateInfo);
+            _updateManager.ApplyUpdatesAndRestart(info);
             return true;
         }
         catch (Exception ex)
@@ -260,6 +267,40 @@ public class UpdateService
             AppLogger.Warn("UpdateService", $"Velopack download/apply failed: {ex.Message}");
             return false;
         }
+        finally
+        {
+            _downloadLock.Release();
+        }
+    }
+
+    internal async Task TryPrepareUpdateAsync(UpdateCheckResult result)
+    {
+        if (!result.HasUpdate || !result.IsVelopack || !CanPreDownloadUpdates ||
+            !SettingsService.Instance.GetGeneralSetting(PreDownloadSetting, false) ||
+            !await _downloadLock.WaitAsync(0))
+            return;
+
+        bool prepared = false;
+        try
+        {
+            var info = _latestUpdateInfo;
+            if (info == null || info.TargetFullRelease.Version.ToFullString() != result.LatestVersion ||
+                IsUpdatePrepared(result.LatestVersion))
+                return;
+
+            await _updateManager!.DownloadUpdatesAsync(info);
+            prepared = IsUpdatePrepared(result.LatestVersion);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("UpdateService", $"Background update download failed: {ex.Message}");
+        }
+        finally
+        {
+            _downloadLock.Release();
+        }
+
+        if (prepared) UpdatePrepared?.Invoke();
     }
 
     private Task<UpdateCheckResult> CheckStoreUpdatesAsync(string currentVersion)

@@ -7,52 +7,42 @@
              xmlns:loc="clr-namespace:SanmiToys.Core.Markup;assembly=SanmiToys.Core"
              mc:Ignorable="d" 
              d:DesignHeight="900" d:DesignWidth="800">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,28">
-        <StackPanel MaxWidth="860" HorizontalAlignment="Stretch">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,18,24,28">
+        <StackPanel Style="{DynamicResource SettingsPageContent}">
 
-            <!-- Header Card -->
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="12"
-                    Padding="20,16"
-                    Margin="0,0,0,22">
+<Border Style="{DynamicResource SettingsHero}">
                 <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
+                    <Border CornerRadius="19" Background="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.09" IsHitTestVisible="False"/>
+                    <Grid Margin="22,20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
 
-                    <Border Width="48" Height="48" CornerRadius="11"
-                            Background="#1C107C41"
-                            BorderBrush="#38107C41"
-                            BorderThickness="1"
-                            Margin="0,0,16,0" VerticalAlignment="Center">
-                        <ui:SymbolIcon Symbol="Speaker224" FontSize="22" Foreground="#107C41" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
+                        <Border Style="{DynamicResource SettingsHeroIconPlate}">
+                            <ui:SymbolIcon Symbol="Speaker224" FontSize="22" Foreground="#107C41" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
 
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                        <TextBlock Text="{loc:Loc SwiftVolume_Name}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc SwiftVolume_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
-                    </StackPanel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock x:Name="ModuleHeading" Text="{loc:Loc SwiftVolume_Name}" Style="{DynamicResource SettingsHeroTitle}"/>
+                            <TextBlock Text="{loc:Loc SwiftVolume_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
 
-                    <ui:ToggleSwitch Grid.Column="2" x:Name="EnableSwitch" Checked="OnEnableChanged" Unchecked="OnEnableChanged" VerticalAlignment="Center"/>
+                        <ui:ToggleSwitch Grid.Column="2" x:Name="EnableSwitch" AutomationProperties.Name="{Binding Text, ElementName=ModuleHeading}" Checked="OnEnableChanged" Unchecked="OnEnableChanged" VerticalAlignment="Center"/>
+                    </Grid>
                 </Grid>
             </Border>
 
             <!-- Section 1: タスクトレイとミキサー -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon Symbol="Speaker224" FontSize="15" Foreground="#107C41" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc SwiftVolume_ControlSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,22">
+            <Border Style="{DynamicResource SettingsCard}">
                 <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon Symbol="Speaker224" FontSize="16" Foreground="#107C41" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{loc:Loc SwiftVolume_ControlSection}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
                     <!-- カーソル位置に開く -->
                     <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>
@@ -152,17 +142,14 @@
             </Border>
 
             <!-- Section 2: マイク設定（マイク関連を独立セクションに整理） -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon Symbol="Mic24" FontSize="15" Foreground="#107C41" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc SwiftVolume_MicSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,22">
+            <Border Style="{DynamicResource SettingsCard}">
                 <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon Symbol="Mic24" FontSize="16" Foreground="#107C41" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{loc:Loc SwiftVolume_MicSection}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
                     <!-- マイクトレイアイコン -->
                     <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>
@@ -209,108 +196,74 @@
                         <ui:ToggleSwitch Grid.Column="1" x:Name="PlayMicMuteSoundSwitch" VerticalAlignment="Center" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                     </Grid>
 
-                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
-
-                    <!-- 低遅延マイクモニタリング -->
-                    <Grid Margin="18,14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="{loc:Loc SwiftVolume_EnableMicMonitoring}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                            <TextBlock Text="{loc:Loc SwiftVolume_EnableMicMonitoring_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                        </StackPanel>
-                        <ui:ToggleSwitch Grid.Column="1" x:Name="EnableMicMonitoringSwitch" VerticalAlignment="Center" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
-                    </Grid>
-
-                    <!-- 子設定: モニタリング詳細 -->
-                    <Border x:Name="MicMonitoringOptionsPanel"
-                            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
-                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                            BorderThickness="0,1,0,0"
-                            CornerRadius="0,0,10,10">
-                        <StackPanel>
-                            <Grid Margin="32,12,18,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringVolume}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                                    <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringVolume_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Slider x:Name="MicMonitoringVolumeSlider" Width="150" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5" ValueChanged="OnMicMonitoringVolumeChanged" VerticalAlignment="Center"/>
-                                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3" MinWidth="54" Margin="10,0,0,0">
-                                        <TextBlock x:Name="MicMonitoringVolumeText" Text="80%" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                                    </Border>
-                                </StackPanel>
-                            </Grid>
-
-                            <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="32,0,18,0"/>
-
-                            <Grid Margin="32,12,18,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringOutput}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                                    <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringOutput_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <ComboBox Grid.Column="1" x:Name="MicMonitoringOutputCombo" Width="210" SelectionChanged="OnMicMonitoringOutputChanged" VerticalAlignment="Center"/>
-                            </Grid>
-
-                            <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="32,0,18,0"/>
-
-                            <Grid Margin="32,12,18,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringNoiseGate}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                                    <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringNoiseGate_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <ui:ToggleSwitch Grid.Column="1" x:Name="EnableMicNoiseGateSwitch" VerticalAlignment="Center" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
-                            </Grid>
-
-                            <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="32,0,18,0"/>
-
-                            <Grid Margin="32,12,18,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringNoiseGateThreshold}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                                    <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringNoiseGateThreshold_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Slider x:Name="MicNoiseGateThresholdSlider" Width="150" Minimum="-60" Maximum="-15" SmallChange="1" LargeChange="5" ValueChanged="OnMicNoiseGateThresholdChanged" VerticalAlignment="Center"/>
-                                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,3" MinWidth="58" Margin="10,0,0,0">
-                                        <TextBlock x:Name="MicNoiseGateThresholdText" Text="-45 dB" TextAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                                    </Border>
-                                </StackPanel>
-                            </Grid>
-                        </StackPanel>
-                    </Border>
                 </StackPanel>
             </Border>
 
-            <!-- Section 3: HUD 設定 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon Symbol="Glance24" FontSize="15" Foreground="#107C41" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc SwiftVolume_HudSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
+            <Grid SizeChanged="OnMonitoringCardsSizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition/>
+                    <ColumnDefinition Width="0"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Border x:Name="MonitoringCard" Style="{DynamicResource SettingsCard}">
+                    <StackPanel>
+                        <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                            <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                                <ui:SymbolIcon Symbol="Headphones24" FontSize="16" Foreground="#8462DF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ui:ToggleSwitch DockPanel.Dock="Right" x:Name="EnableMicMonitoringSwitch" Margin="8,0,0,0" VerticalAlignment="Center"
+                                             AutomationProperties.Name="{loc:Loc SwiftVolume_EnableMicMonitoring}" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                            <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringSection}" Style="{DynamicResource SettingsHeadingText}"/>
+                        </DockPanel>
+                        <TextBlock Text="{loc:Loc SwiftVolume_EnableMicMonitoring_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="18,6,18,0" TextWrapping="Wrap"/>
+                        <StackPanel x:Name="MicMonitoringOptionsPanel" Margin="18,2,18,16">
+                            <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringOutput}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,4"/>
+                            <ComboBox x:Name="MicMonitoringOutputCombo" HorizontalAlignment="Stretch"
+                                      AutomationProperties.Name="{loc:Loc SwiftVolume_MicMonitoringOutput}" SelectionChanged="OnMicMonitoringOutputChanged"/>
+                            <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringVolume}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,4"/>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" x:Name="MicMonitoringVolumeText" Margin="8,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <Slider x:Name="MicMonitoringVolumeSlider" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5"
+                                        AutomationProperties.Name="{loc:Loc SwiftVolume_MicMonitoringVolume}" ValueChanged="OnMicMonitoringVolumeChanged"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Row="1" x:Name="NoiseGateCard" Style="{DynamicResource SettingsCard}" IsEnabled="{Binding IsChecked, ElementName=EnableMicMonitoringSwitch}">
+                    <StackPanel>
+                        <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                            <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                                <ui:SymbolIcon Symbol="Filter24" FontSize="16" Foreground="#14A090" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ui:ToggleSwitch DockPanel.Dock="Right" x:Name="EnableMicNoiseGateSwitch" Margin="8,0,0,0" VerticalAlignment="Center"
+                                             AutomationProperties.Name="{loc:Loc SwiftVolume_MicMonitoringNoiseGate}" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                            <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringNoiseGate}" Style="{DynamicResource SettingsHeadingText}"/>
+                        </DockPanel>
+                        <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringNoiseGate_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="18,6,18,0" TextWrapping="Wrap"/>
+                        <StackPanel Margin="18,2,18,16" IsEnabled="{Binding IsChecked, ElementName=EnableMicNoiseGateSwitch}">
+                            <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringNoiseGateThreshold}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,4"/>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" x:Name="MicNoiseGateThresholdText" Margin="8,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <Slider x:Name="MicNoiseGateThresholdSlider" Minimum="-60" Maximum="-15" SmallChange="1" LargeChange="5"
+                                        AutomationProperties.Name="{loc:Loc SwiftVolume_MicMonitoringNoiseGateThreshold}" ValueChanged="OnMicNoiseGateThresholdChanged"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
 
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,22">
+            <!-- Section 3: HUD 設定 -->
+            <Border Style="{DynamicResource SettingsCard}">
                 <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon Symbol="Glance24" FontSize="16" Foreground="#107C41" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{loc:Loc SwiftVolume_HudSection}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
                     <!-- 音量 HUD -->
                     <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>
@@ -389,17 +342,14 @@
             </Border>
 
             <!-- Section 4: ショートカットキー -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon Symbol="Keyboard24" FontSize="15" Foreground="#107C41" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc SwiftVolume_HotkeysSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,12">
+            <Border Style="{DynamicResource SettingsCard}">
                 <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon Symbol="Keyboard24" FontSize="16" Foreground="#107C41" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{loc:Loc SwiftVolume_HotkeysSection}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
                     <!-- 音量ミキサーを開く -->
                     <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>

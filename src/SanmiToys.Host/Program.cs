@@ -21,7 +21,7 @@ public static class Program
         catch { }
 
         // Velopack ライフサイクルフック（インストール・更新・ショートカット生成を処理）
-        VelopackApp.Build().Run();
+        VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
 
         var app = new App();
         app.InitializeComponent();

@@ -123,37 +123,30 @@
         </Style>
     </UserControl.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,28">
-        <StackPanel MaxWidth="860" HorizontalAlignment="Stretch">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,18,24,28">
+        <StackPanel Style="{DynamicResource SettingsPageContent}">
 
-            <!-- Header Card -->
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="12"
-                    Padding="20,16"
-                    Margin="0,0,0,22">
+<Border Style="{DynamicResource SettingsHero}">
                 <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
+                    <Border CornerRadius="19" Background="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.09" IsHitTestVisible="False"/>
+                    <Grid Margin="22,20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
 
-                    <Border Width="48" Height="48" CornerRadius="11"
-                            Background="#1C0078D4"
-                            BorderBrush="#380078D4"
-                            BorderThickness="1"
-                            Margin="0,0,16,0" VerticalAlignment="Center">
-                        <ui:SymbolIcon Symbol="Glance24" FontSize="22" Foreground="#0078D4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
+                        <Border Style="{DynamicResource SettingsHeroIconPlate}">
+                            <ui:SymbolIcon Symbol="Glance24" FontSize="22" Foreground="#0078D4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
 
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                        <TextBlock Text="{loc:Loc OmniGlance_Name}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
-                    </StackPanel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock x:Name="ModuleHeading" Text="{loc:Loc OmniGlance_Name}" Style="{DynamicResource SettingsHeroTitle}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
 
-                    <ui:ToggleSwitch Grid.Column="2" x:Name="EnableSwitch" Checked="OnEnableChanged" Unchecked="OnEnableChanged" VerticalAlignment="Center"/>
+                        <ui:ToggleSwitch Grid.Column="2" x:Name="EnableSwitch" AutomationProperties.Name="{Binding Text, ElementName=ModuleHeading}" Checked="OnEnableChanged" Unchecked="OnEnableChanged" VerticalAlignment="Center"/>
+                    </Grid>
                 </Grid>
             </Border>
 
@@ -201,17 +194,14 @@
             </Border>
 
             <!-- Section 1: タスクバー・トレイ表示 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon Symbol="Desktop24" FontSize="15" Foreground="#0078D4" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc OmniGlance_Tray_Section}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,22">
+            <Border Style="{DynamicResource SettingsCard}">
                 <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon Symbol="Desktop24" FontSize="16" Foreground="#0078D4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{loc:Loc OmniGlance_Tray_Section}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
                     <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -240,45 +230,41 @@
                 </StackPanel>
             </Border>
 
-            <!-- Section 2: オーバーレイ・ボックス表示（独立トグル） -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon Symbol="WindowApps24" FontSize="15" Foreground="#0078D4" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc OmniGlance_Overlay_Section}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,22">
-                <Grid Margin="18,14">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                        <TextBlock Text="{loc:Loc OmniGlance_Overlay_Enable}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_Overlay_Enable_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                    </StackPanel>
-                    <ui:ToggleSwitch Grid.Column="1" x:Name="EnableOverlaySwitch" VerticalAlignment="Center" Checked="OnEnableOverlayChanged" Unchecked="OnEnableOverlayChanged"/>
-                </Grid>
+            <!-- オーバーレイ・ボックス表示 -->
+            <Border Style="{DynamicResource SettingsCard}">
+                <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon Symbol="WindowApps24" FontSize="16" Foreground="#0078D4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{loc:Loc OmniGlance_Overlay_Section}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_Overlay_Enable}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_Overlay_Enable_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="EnableOverlaySwitch" VerticalAlignment="Center" Checked="OnEnableOverlayChanged" Unchecked="OnEnableOverlayChanged"/>
+                    </Grid>
+                </StackPanel>
             </Border>
 
             <!-- オーバーレイ・ボックス詳細設定（EnableOverlay が ON のときのみ表示） -->
             <StackPanel x:Name="OverlayOptionsPanel">
 
             <!-- Section 2-1: 外観とスタイル -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon Symbol="Color24" FontSize="15" Foreground="#0078D4" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc OmniGlance_AppearanceSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,22">
+            <Border Style="{DynamicResource SettingsCard}">
                 <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon Symbol="Color24" FontSize="16" Foreground="#0078D4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{loc:Loc OmniGlance_AppearanceSection}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
                     <!-- 表示モード -->
                     <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>
@@ -372,17 +358,14 @@
             </Border>
 
             <!-- Section 3: 配置とウィンドウ動作 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon Symbol="WindowApps24" FontSize="15" Foreground="#0078D4" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc OmniGlance_PlacementSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,22">
+            <Border Style="{DynamicResource SettingsCard}">
                 <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon Symbol="WindowApps24" FontSize="16" Foreground="#0078D4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{loc:Loc OmniGlance_PlacementSection}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
                     <!-- 表示モニター -->
                     <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>
@@ -564,17 +547,14 @@
             </Border>
 
             <!-- Section 4: 表示コンテンツ -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon Symbol="AppGeneric24" FontSize="15" Foreground="#0078D4" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc OmniGlance_ContentSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,22">
+            <Border Style="{DynamicResource SettingsCard}">
                 <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon Symbol="AppGeneric24" FontSize="16" Foreground="#0078D4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{loc:Loc OmniGlance_ContentSection}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
                     <!-- 時計と日付 -->
                     <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>
@@ -844,10 +824,12 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <ui:SymbolIcon Symbol="CalendarStar24" FontSize="15" Foreground="#0078D4" Margin="0,0,8,0"/>
-                    <TextBlock Text="{loc:Loc OmniGlance_CalendarSection_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                </StackPanel>
+                <DockPanel Margin="0,0,8,0">
+                    <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                        <ui:SymbolIcon Symbol="CalendarStar24" FontSize="16" Foreground="#0078D4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="{loc:Loc OmniGlance_CalendarSection_Title}" Style="{DynamicResource SettingsHeadingText}"/>
+                </DockPanel>
                 <ui:Button Grid.Column="1"
                            x:Name="CalendarSyncNowBtn"
                            Appearance="Secondary"
@@ -1124,18 +1106,14 @@
             <StackPanel x:Name="NotificationSettingsPanel">
 
             <!-- Section 5: 通知設定 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon Symbol="Alert24" FontSize="15" Foreground="#0078D4" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc OmniGlance_AlertSettings_Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <!-- 通知スタイル & バッテリー警告 -->
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,10">
+            <Border Style="{DynamicResource SettingsCard}">
                 <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon Symbol="Alert24" FontSize="16" Foreground="#0078D4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{loc:Loc OmniGlance_AlertSettings_Title}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
                     <StackPanel Margin="18,14" RadioButton.Checked="OnNotificationPositionChanged">
                         <StackPanel>
                             <TextBlock Text="{loc:Loc OmniGlance_NotificationPosition}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" TextWrapping="Wrap"/>
@@ -1287,10 +1265,7 @@
             </Border>
 
             <!-- ハードウェア警告カード -->
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
+            <Border Style="{DynamicResource SettingsCard}"
                     Margin="0,0,0,22">
                 <StackPanel>
                     <!-- CPU 高温警告 -->

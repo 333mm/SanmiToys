@@ -4,14 +4,12 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Shapes;
+using Ellipse = System.Windows.Shapes.Ellipse;
 using SanmiToys.Core.Interfaces;
 using SanmiToys.Core.Services;
 using Wpf.Ui.Controls;
 using Color = System.Windows.Media.Color;
-using Brush = System.Windows.Media.Brush;
 using SolidColorBrush = System.Windows.Media.SolidColorBrush;
-using Rectangle = System.Windows.Shapes.Rectangle;
 using TextBlock = System.Windows.Controls.TextBlock;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 
@@ -19,19 +17,16 @@ namespace SanmiToys.Host.Views;
 
 public partial class DashboardPage : Page
 {
-    private record ModuleVisualInfo(
-        SymbolRegular Icon,
-        Color AccentColor,
-        string CategoryKey
-    );
+    private const string FeaturedModuleId = "SwiftVolume";
+    private record ModuleVisualInfo(SymbolRegular Icon, Color AccentColor);
 
     private static readonly Dictionary<string, ModuleVisualInfo> _moduleVisuals = new()
     {
-        ["OmniGlance"] = new(SymbolRegular.Glance24, Color.FromRgb(0x00, 0x78, 0xD4), "Dashboard_Category_Island"),
-        ["SwiftVolume"] = new(SymbolRegular.Speaker224, Color.FromRgb(0x10, 0x7C, 0x41), "Dashboard_Category_Volume"),
-        ["SnapTrans"] = new(SymbolRegular.Translate24, Color.FromRgb(0x8B, 0x5C, 0xF6), "Dashboard_Category_Trans"),
-        ["FocusDimmer"] = new(SymbolRegular.Lightbulb24, Color.FromRgb(0xF5, 0x9E, 0x0B), "Dashboard_Category_Dimmer"),
-        ["FluidDrag"] = new(SymbolRegular.CursorHover24, Color.FromRgb(0x06, 0xB6, 0xD4), "Dashboard_Category_Drag"),
+        ["OmniGlance"] = new(SymbolRegular.Glance24, Color.FromRgb(0x14, 0xA0, 0x90)),
+        [FeaturedModuleId] = new(SymbolRegular.Speaker224, Color.FromRgb(0x84, 0x62, 0xDF)),
+        ["SnapTrans"] = new(SymbolRegular.Translate24, Color.FromRgb(0x3F, 0x85, 0xE0)),
+        ["FocusDimmer"] = new(SymbolRegular.Lightbulb24, Color.FromRgb(0xB0, 0x80, 0x24)),
+        ["FluidDrag"] = new(SymbolRegular.CursorHover24, Color.FromRgb(0xCC, 0x68, 0x51)),
     };
 
     private readonly List<IToyModule> _modules;
@@ -137,198 +132,175 @@ public partial class DashboardPage : Page
         ModulesPanel.Children.Clear();
         _moduleEntries.Clear();
 
-        int cardIndex = 0;
-        foreach (var module in _modules)
+        foreach (var module in _modules.OrderByDescending(module => module.Id == FeaturedModuleId))
         {
-            int staggerDelayMs = cardIndex * 35;
-            cardIndex++;
-            var visual = _moduleVisuals.TryGetValue(module.Id, out var v)
-                ? v
-                : new ModuleVisualInfo(SymbolRegular.AppGeneric24, Color.FromRgb(0x00, 0x78, 0xD4), "Dashboard_Category_Utility");
+            bool featured = module.Id == FeaturedModuleId;
+            var visual = _moduleVisuals.TryGetValue(module.Id, out var knownVisual)
+                ? knownVisual
+                : new ModuleVisualInfo(SymbolRegular.AppGeneric24, Color.FromRgb(0x00, 0x78, 0xD4));
 
-            var card = new CardControl
+            var tile = new Border { CornerRadius = new CornerRadius(15), BorderThickness = new Thickness(1) };
+            tile.SetResourceReference(Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
+            tile.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
+
+            var layers = new Grid();
+            tile.Child = layers;
+            if (featured)
             {
-                Margin = new Thickness(0, 0, 0, 10),
-                Padding = new Thickness(16, 12, 16, 12)
-            };
+                var tint = new Border { CornerRadius = new CornerRadius(14), Opacity = 0.065, IsHitTestVisible = false };
+                tint.SetResourceReference(Border.BackgroundProperty, "AccentFillColorDefaultBrush");
+                layers.Children.Add(tint);
+            }
 
-            var headerGrid = new Grid();
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            // 1. アクセントカラー角丸プレート + アイコン
-            var iconBrush = new SolidColorBrush(visual.AccentColor);
-            iconBrush.Freeze();
-            var iconBgBrush = new SolidColorBrush(Color.FromArgb(0x1C, visual.AccentColor.R, visual.AccentColor.G, visual.AccentColor.B));
-            iconBgBrush.Freeze();
-            var iconBorderBrush = new SolidColorBrush(Color.FromArgb(0x38, visual.AccentColor.R, visual.AccentColor.G, visual.AccentColor.B));
-            iconBorderBrush.Freeze();
+            var content = new Grid { Margin = new Thickness(featured ? 20 : 16) };
+            layers.Children.Add(content);
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            content.ColumnDefinitions.Add(new ColumnDefinition());
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            for (int i = 0; i < 3; i++)
+                content.RowDefinitions.Add(new RowDefinition { Height = i == 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
 
             var iconPlate = new Border
             {
-                Width = 44,
-                Height = 44,
-                CornerRadius = new CornerRadius(11),
-                Background = iconBgBrush,
-                BorderBrush = iconBorderBrush,
-                BorderThickness = new Thickness(1),
-                Margin = new Thickness(0, 0, 16, 0),
-                VerticalAlignment = VerticalAlignment.Center
+                Width = featured ? 46 : 36,
+                Height = featured ? 46 : 36,
+                CornerRadius = new CornerRadius(10),
+                Margin = new Thickness(0, 0, 10, 0),
+                Background = CreateFrozenStatusBrush(Color.FromArgb(0x24, visual.AccentColor.R, visual.AccentColor.G, visual.AccentColor.B)),
+                Child = new SymbolIcon
+                {
+                    Symbol = visual.Icon,
+                    FontSize = featured ? 23 : 19,
+                    Foreground = CreateFrozenStatusBrush(visual.AccentColor),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
             };
+            content.Children.Add(iconPlate);
 
-            var icon = new SymbolIcon
-            {
-                Symbol = visual.Icon,
-                FontSize = 22,
-                Foreground = iconBrush,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            iconPlate.Child = icon;
-            Grid.SetColumn(iconPlate, 0);
-            headerGrid.Children.Add(iconPlate);
-
-            // 2. モジュール情報 (タイトル + ステータスバッジ + 説明)
-            var textPanel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-
-            var titleRow = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var titleText = new TextBlock
+            var title = new TextBlock
             {
                 Text = module.Name,
                 FontWeight = FontWeights.SemiBold,
-                FontSize = 15,
-                Foreground = (Brush)FindResource("TextFillColorPrimaryBrush"),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            titleRow.Children.Add(titleText);
-
-            // ステータスバッジ (有効 / 停止中)
-            var statusBadge = new Border
-            {
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(8, 2, 8, 2),
-                Margin = new Thickness(10, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-
-            var statusContent = new StackPanel
-            {
-                Orientation = System.Windows.Controls.Orientation.Horizontal,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-
-            var statusDot = new Ellipse
-            {
-                Width = 6,
-                Height = 6,
-                Margin = new Thickness(0, 0, 5, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            statusContent.Children.Add(statusDot);
-
-            var statusText = new TextBlock
-            {
-                FontSize = 11,
-                FontWeight = FontWeights.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            statusContent.Children.Add(statusText);
-            statusBadge.Child = statusContent;
-
-            titleRow.Children.Add(statusBadge);
-            textPanel.Children.Add(titleRow);
-
-            var descText = new TextBlock
-            {
-                Text = module.Description,
-                Foreground = (Brush)FindResource("TextFillColorSecondaryBrush"),
-                FontSize = 12.5,
-                Margin = new Thickness(0, 4, 0, 0),
+                FontSize = featured ? 20 : 16,
+                VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap
             };
-            textPanel.Children.Add(descText);
-
-            Grid.SetColumn(textPanel, 1);
-            headerGrid.Children.Add(textPanel);
-
-            card.Header = headerGrid;
-
-            // 3. アクションパネル (トグルスイッチ + 垂直線 + 設定ボタン)
-            var actionPanel = new StackPanel
-            {
-                Orientation = System.Windows.Controls.Orientation.Horizontal,
-                VerticalAlignment = VerticalAlignment.Center
-            };
+            title.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+            Grid.SetColumn(title, 1);
+            content.Children.Add(title);
 
             var toggle = new ToggleSwitch
             {
                 IsChecked = module.IsEnabled,
-                Margin = new Thickness(0, 0, 10, 0),
+                Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
+            System.Windows.Automation.AutomationProperties.SetName(toggle, module.Name);
+            Grid.SetColumn(toggle, 2);
+            content.Children.Add(toggle);
 
-            var capturedModule = module;
-            toggle.Checked += (s, e) =>
+            var description = new TextBlock
             {
-                if (!_isUpdatingUi)
-                {
-                    capturedModule.IsEnabled = true;
-                    UpdateModuleCardStatus(statusBadge, statusDot, statusText, true, animatePulse: true);
-                    UpdateSummary();
-                }
+                Text = module.Description,
+                FontSize = 12.5,
+                Margin = new Thickness(0, 10, 0, 12),
+                TextWrapping = TextWrapping.Wrap
             };
-            toggle.Unchecked += (s, e) =>
+            description.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+            Grid.SetRow(description, 1);
+            Grid.SetColumnSpan(description, 3);
+            content.Children.Add(description);
+
+            var statusDot = new Ellipse { Width = 6, Height = 6, Margin = new Thickness(0, 0, 5, 0) };
+            var statusText = new TextBlock { FontSize = 11, FontWeight = FontWeights.SemiBold };
+            statusText.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+            var statusContent = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            statusContent.Children.Add(statusDot);
+            statusContent.Children.Add(statusText);
+            var statusBadge = new Border
             {
-                if (!_isUpdatingUi)
-                {
-                    capturedModule.IsEnabled = false;
-                    UpdateModuleCardStatus(statusBadge, statusDot, statusText, false, animatePulse: false);
-                    UpdateSummary();
-                }
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(8, 3, 8, 3),
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Child = statusContent
             };
-            actionPanel.Children.Add(toggle);
 
-            var sep = new Rectangle
+            string settingsLabel = LocalizationService.Instance["Dashboard_SettingsBtn"];
+            var settingsButton = new Wpf.Ui.Controls.Button
             {
-                Width = 1,
-                Height = 22,
-                Fill = (Brush)FindResource("DividerStrokeColorDefaultBrush"),
-                Margin = new Thickness(4, 0, 12, 0),
-                VerticalAlignment = VerticalAlignment.Center
+                Icon = new SymbolIcon { Symbol = SymbolRegular.Settings20, FontSize = 15 },
+                Appearance = ControlAppearance.Transparent,
+                Width = 32,
+                Height = 32,
+                Padding = new Thickness(0),
+                ToolTip = settingsLabel,
+                HorizontalAlignment = HorizontalAlignment.Right
             };
-            actionPanel.Children.Add(sep);
+            System.Windows.Automation.AutomationProperties.SetName(settingsButton, $"{module.Name} · {settingsLabel}");
+            settingsButton.Click += (_, _) => _navigateModuleAction(module.Id);
 
-            var settingsBtn = new Wpf.Ui.Controls.Button
+            var footer = new DockPanel { LastChildFill = true };
+            DockPanel.SetDock(settingsButton, Dock.Right);
+            footer.Children.Add(settingsButton);
+            footer.Children.Add(statusBadge);
+            Grid.SetRow(footer, 2);
+            Grid.SetColumnSpan(footer, 3);
+            content.Children.Add(footer);
+
+            void SetEnabled(bool enabled)
             {
-                Content = LocalizationService.Instance["Dashboard_SettingsBtn"],
-                Icon = new SymbolIcon { Symbol = SymbolRegular.Settings20, FontSize = 14 },
-                Appearance = ControlAppearance.Secondary,
-                Padding = new Thickness(12, 6, 12, 6),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            string modId = module.Id;
-            settingsBtn.Click += (s, e) => _navigateModuleAction(modId);
-            actionPanel.Children.Add(settingsBtn);
+                if (_isUpdatingUi) return;
+                module.IsEnabled = enabled;
+                UpdateModuleCardStatus(statusBadge, statusDot, statusText, module.IsEnabled, animatePulse: enabled);
+                UpdateSummary();
+            }
 
-            card.Content = actionPanel;
-
-            // ホバー時のマイクロリフト＆アイコンプレートの弾性スケール
-            card.MouseEnter += (_, _) => SanmiToys.Core.Helpers.UiAnimationHelper.AnimateHoverLift(iconPlate, isHovered: true, liftY: -1.5, hoverScale: 1.07, durationMs: 170);
-            card.MouseLeave += (_, _) => SanmiToys.Core.Helpers.UiAnimationHelper.AnimateHoverLift(iconPlate, isHovered: false, liftY: -1.5, hoverScale: 1.07, durationMs: 160);
-
-            // 初期ステータスバッジの描画
+            toggle.Checked += (_, _) => SetEnabled(true);
+            toggle.Unchecked += (_, _) => SetEnabled(false);
+            _moduleEntries[module.Id] = (toggle, enabled => UpdateModuleCardStatus(statusBadge, statusDot, statusText, enabled));
             UpdateModuleCardStatus(statusBadge, statusDot, statusText, module.IsEnabled);
-
-            _moduleEntries[module.Id] = (toggle, (enabled) =>
-            {
-                UpdateModuleCardStatus(statusBadge, statusDot, statusText, enabled);
-            });
-
-            ModulesPanel.Children.Add(card);
-            SanmiToys.Core.Helpers.UiAnimationHelper.AnimateEntrance(card, offsetY: 12, fromScale: 0.96, durationMs: 210, delayMs: staggerDelayMs);
+            tile.Tag = featured;
+            ModulesPanel.Children.Add(tile);
         }
 
+        LayoutModuleTiles();
         UpdateSummary();
+    }
+
+    private void OnModulesPanelSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged) LayoutModuleTiles();
+    }
+
+    private void LayoutModuleTiles()
+    {
+        int columns = ModulesPanel.ActualWidth >= 560 ? 2 : 1;
+        ModulesPanel.ColumnDefinitions.Clear();
+        ModulesPanel.RowDefinitions.Clear();
+        for (int i = 0; i < columns; i++)
+            ModulesPanel.ColumnDefinitions.Add(new ColumnDefinition());
+
+        int row = 0;
+        int column = 0;
+        foreach (Border tile in ModulesPanel.Children)
+        {
+            if (column == 0)
+                ModulesPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            bool featured = tile.Tag is true;
+            bool fullWidth = featured || columns == 1;
+            Grid.SetRow(tile, row);
+            Grid.SetColumn(tile, column);
+            Grid.SetColumnSpan(tile, fullWidth ? columns : 1);
+            tile.Margin = new Thickness(column == 1 ? 6 : 0, 0, !fullWidth && column == 0 ? 6 : 0, 12);
+            if (fullWidth || ++column == columns)
+            {
+                row++;
+                column = 0;
+            }
+        }
     }
 
     private static readonly SolidColorBrush ActiveBadgeBgBrush = CreateFrozenStatusBrush(Color.FromArgb(0x22, 0x10, 0xB9, 0x81));
@@ -354,7 +326,6 @@ public partial class DashboardPage : Page
             badge.BorderBrush = ActiveBadgeBorderBrush;
             dot.Fill = ActiveAccentBrush;
             text.Text = LocalizationService.Instance["Dashboard_Status_Active"];
-            text.Foreground = ActiveAccentBrush;
             if (animatePulse)
             {
                 SanmiToys.Core.Helpers.UiAnimationHelper.AnimatePop(badge, fromScale: 0.86, durationMs: 210);
@@ -367,7 +338,6 @@ public partial class DashboardPage : Page
             badge.BorderBrush = StoppedBadgeBorderBrush;
             dot.Fill = StoppedAccentBrush;
             text.Text = LocalizationService.Instance["Dashboard_Status_Stopped"];
-            text.Foreground = StoppedAccentBrush;
         }
     }
 

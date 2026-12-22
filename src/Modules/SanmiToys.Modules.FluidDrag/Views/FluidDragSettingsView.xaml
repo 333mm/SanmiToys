@@ -7,52 +7,42 @@
              xmlns:loc="clr-namespace:SanmiToys.Core.Markup;assembly=SanmiToys.Core"
              mc:Ignorable="d" 
              d:DesignHeight="1000" d:DesignWidth="800">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,28">
-        <StackPanel MaxWidth="860" HorizontalAlignment="Stretch">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,18,24,28">
+        <StackPanel Style="{DynamicResource SettingsPageContent}">
 
-            <!-- Header Card -->
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="12"
-                    Padding="20,16"
-                    Margin="0,0,0,22">
+<Border Style="{DynamicResource SettingsHero}">
                 <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
+                    <Border CornerRadius="19" Background="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.09" IsHitTestVisible="False"/>
+                    <Grid Margin="22,20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
 
-                    <Border Width="48" Height="48" CornerRadius="11"
-                            Background="#1C06B6D4"
-                            BorderBrush="#3806B6D4"
-                            BorderThickness="1"
-                            Margin="0,0,16,0" VerticalAlignment="Center">
-                        <ui:SymbolIcon Symbol="CursorHover24" FontSize="22" Foreground="#06B6D4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
+                        <Border Style="{DynamicResource SettingsHeroIconPlate}">
+                            <ui:SymbolIcon Symbol="CursorHover24" FontSize="22" Foreground="#06B6D4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
 
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                        <TextBlock Text="{loc:Loc FluidDrag_Name}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <TextBlock Text="{loc:Loc FluidDrag_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
-                    </StackPanel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock x:Name="ModuleHeading" Text="{loc:Loc FluidDrag_Name}" Style="{DynamicResource SettingsHeroTitle}"/>
+                            <TextBlock Text="{loc:Loc FluidDrag_Subtitle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
 
-                    <ui:ToggleSwitch Grid.Column="2" x:Name="EnableSwitch" Checked="OnEnableChanged" Unchecked="OnEnableChanged" VerticalAlignment="Center"/>
+                        <ui:ToggleSwitch Grid.Column="2" x:Name="EnableSwitch" AutomationProperties.Name="{Binding Text, ElementName=ModuleHeading}" Checked="OnEnableChanged" Unchecked="OnEnableChanged" VerticalAlignment="Center"/>
+                    </Grid>
                 </Grid>
             </Border>
 
             <!-- Section 1: ドラッグ操作 -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon Symbol="CursorHover24" FontSize="15" Foreground="#06B6D4" Margin="0,0,8,0"/>
-                <TextBlock Text="{loc:Loc FluidDrag_BehaviorSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,22">
+            <Border Style="{DynamicResource SettingsCard}">
                 <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon Symbol="CursorHover24" FontSize="16" Foreground="#06B6D4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{loc:Loc FluidDrag_BehaviorSection}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
                     <!-- 有効化キー -->
                     <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>
@@ -116,17 +106,14 @@
             </Border>
 
             <!-- Section 2: 動作対象とフィルター -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,10">
-                <ui:SymbolIcon x:Name="FilterSectionHeaderIcon" Symbol="Filter24" FontSize="15" Foreground="#06B6D4" Margin="0,0,8,0"/>
-                <TextBlock x:Name="FilterSectionHeaderText" Text="{loc:Loc FluidDrag_ExclusionsSection}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-            </StackPanel>
-
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Margin="0,0,0,12">
+            <Border Style="{DynamicResource SettingsCard}">
                 <StackPanel>
+                    <DockPanel Style="{DynamicResource SettingsCardHeading}">
+                        <Border DockPanel.Dock="Left" Style="{DynamicResource SettingsIconPlate}">
+                            <ui:SymbolIcon x:Name="FilterSectionHeaderIcon" Symbol="Filter24" FontSize="16" Foreground="#06B6D4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock x:Name="FilterSectionHeaderText" Text="{loc:Loc FluidDrag_ExclusionsSection}" Style="{DynamicResource SettingsHeadingText}"/>
+                    </DockPanel>
                     <!-- 動作対象モード -->
                     <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>
@@ -223,10 +210,7 @@
             </ui:CardExpander>
 
             <!-- プロセス・ウィンドウタイトル一覧（1つの統合ルールカード） -->
-            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
+            <Border Style="{DynamicResource SettingsCard}"
                     Margin="0,0,0,12">
                 <StackPanel>
                     <!-- プロセスルール -->

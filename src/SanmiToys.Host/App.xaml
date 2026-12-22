@@ -9,6 +9,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ui:ThemesDictionary Theme="Dark" />
                 <ui:ControlsDictionary />
+                <ResourceDictionary Source="Resources/SettingsStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
 
             <!-- ウィンドウ・ページ・コントロール共通の文字色 & モダンフォント継承ルール & 高DPI鮮明描画 -->

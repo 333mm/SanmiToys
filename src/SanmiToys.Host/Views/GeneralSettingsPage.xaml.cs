@@ -12,6 +12,8 @@ namespace SanmiToys.Host.Views;
 public partial class GeneralSettingsPage : Page
 {
     private bool _isInitializing = true;
+    private bool _updateBusy;
+    private string? _updateReleaseUrl;
 
     // サポート用URL
     private const string SUPPORT_OFUSE_URL = "https://ofuse.me/d3a3316d";
@@ -23,6 +25,7 @@ public partial class GeneralSettingsPage : Page
 
         // バージョン情報表示
         AppVersionText.Text = $"SanmiToys v{UpdateService.Instance.GetCurrentVersionString()}";
+        UpdateVersionText.Text = AppVersionText.Text;
 
         // 言語一覧設定（先にインスタンスを初期化してシステム言語表記を反映）
         var currentLang = LocalizationService.Instance.CurrentLanguageCode;
@@ -36,11 +39,28 @@ public partial class GeneralSettingsPage : Page
         RunAsAdminStartupSwitch.IsChecked = StartupManager.IsRunAsAdminOnStartupEnabled();
         MinimizeToTraySwitch.IsChecked = SettingsService.Instance.GetGeneralSetting("MinimizeToTray", true);
         NotifyOnUpdateSwitch.IsChecked = SettingsService.Instance.GetGeneralSetting("NotifyOnUpdate", true);
+        PreDownloadSwitch.IsChecked = SettingsService.Instance.GetGeneralSetting(UpdateService.PreDownloadSetting, false);
+        PreDownloadOptions.Visibility = UpdateService.Instance.CanPreDownloadUpdates ? Visibility.Visible : Visibility.Collapsed;
 
         // Microsoft Store版ではストアがアップデートを管理するためセクションを非表示
         if (UpdateService.IsStoreMode)
         {
             UpdatesSectionPanel.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            Loaded += (_, _) =>
+            {
+                UpdateService.Instance.UpdatePrepared += OnUpdatePrepared;
+                UpdateService.Instance.UpdateFound += OnUpdateFound;
+                if (!_updateBusy && UpdateService.Instance.LatestResult is { } result)
+                    ShowUpdateResult(result);
+            };
+            Unloaded += (_, _) =>
+            {
+                UpdateService.Instance.UpdatePrepared -= OnUpdatePrepared;
+                UpdateService.Instance.UpdateFound -= OnUpdateFound;
+            };
         }
 
         _isInitializing = false;
@@ -111,89 +131,129 @@ public partial class GeneralSettingsPage : Page
         SettingsService.Instance.SetGeneralSetting("NotifyOnUpdate", NotifyOnUpdateSwitch.IsChecked == true);
     }
 
+    private async void OnPreDownloadChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        bool enabled = PreDownloadSwitch.IsChecked == true;
+        SettingsService.Instance.SetGeneralSetting(UpdateService.PreDownloadSetting, enabled);
+        if (enabled && UpdateService.Instance.LatestResult is { } result)
+            await UpdateService.Instance.TryPrepareUpdateAsync(result);
+    }
+
+    private void OnUpdatePrepared() => Dispatcher.InvokeAsync(() =>
+    {
+        if (!_updateBusy && IsLoaded && UpdateService.Instance.LatestResult is { } result)
+            ShowUpdateResult(result);
+    });
+
     private async void OnCheckUpdatesClicked(object sender, RoutedEventArgs e)
     {
+        _updateBusy = true;
         CheckUpdatesBtn.IsEnabled = false;
         ApplyUpdateBtn.Visibility = Visibility.Collapsed;
+        OpenUpdateReleaseBtn.Visibility = Visibility.Collapsed;
         UpdateProgressRing.Visibility = Visibility.Visible;
         UpdateInfoBar.IsOpen = false;
 
         try
         {
-            var result = await UpdateService.Instance.CheckForUpdatesAsync();
-
-            UpdateInfoBar.IsOpen = true;
-            if (!string.IsNullOrEmpty(result.ErrorMessage))
-            {
-                UpdateInfoBar.Severity = InfoBarSeverity.Error;
-                UpdateInfoBar.Title = LocalizationService.Instance["General_UpdatesSection"];
-                UpdateInfoBar.Message = LocalizationService.Instance["General_UpdateError"];
-            }
-            else if (result.HasUpdate)
-            {
-                UpdateInfoBar.Severity = InfoBarSeverity.Success;
-                UpdateInfoBar.Title = LocalizationService.Instance["General_UpdatesSection"];
-                UpdateInfoBar.Message = string.Format(LocalizationService.Instance["General_UpdateAvailable"], result.LatestVersion);
-
-                if (result.IsVelopack)
-                {
-                    ApplyUpdateBtn.Visibility = Visibility.Visible;
-                }
-                else if (!string.IsNullOrEmpty(result.ReleaseUrl))
-                {
-                    OpenUrl(result.ReleaseUrl);
-                }
-            }
-            else
-            {
-                UpdateInfoBar.Severity = InfoBarSeverity.Informational;
-                UpdateInfoBar.Title = LocalizationService.Instance["General_UpdatesSection"];
-                UpdateInfoBar.Message = string.Format(LocalizationService.Instance["General_UpToDate"], result.CurrentVersion);
-            }
+            ShowUpdateResult(await UpdateService.Instance.CheckForUpdatesAsync());
         }
         catch (Exception ex)
         {
-            UpdateInfoBar.IsOpen = true;
-            UpdateInfoBar.Severity = InfoBarSeverity.Error;
-            UpdateInfoBar.Title = LocalizationService.Instance["General_UpdatesSection"];
-            UpdateInfoBar.Message = ex.Message;
+            AppLogger.Warn("GeneralSettings", $"Update check failed: {ex.Message}");
+            ShowUpdateError("General_UpdateError");
         }
         finally
         {
+            _updateBusy = false;
             CheckUpdatesBtn.IsEnabled = true;
             UpdateProgressRing.Visibility = Visibility.Collapsed;
         }
     }
 
+    private void ShowUpdateResult(UpdateCheckResult result)
+    {
+        var loc = LocalizationService.Instance;
+        ApplyUpdateBtn.Visibility = result.HasUpdate && result.IsVelopack ? Visibility.Visible : Visibility.Collapsed;
+        OpenUpdateReleaseBtn.Visibility = result.HasUpdate && !string.IsNullOrWhiteSpace(result.ReleaseUrl)
+            ? Visibility.Visible : Visibility.Collapsed;
+        _updateReleaseUrl = result.ReleaseUrl;
+        UpdateInfoBar.Title = loc["General_UpdatesSection"];
+        UpdateInfoBar.IsOpen = true;
+
+        if (!string.IsNullOrEmpty(result.ErrorMessage))
+        {
+            ShowUpdateError("General_UpdateError");
+        }
+        else if (result.HasUpdate)
+        {
+            UpdateInfoBar.Severity = InfoBarSeverity.Success;
+            string key = result.IsVelopack && UpdateService.Instance.IsUpdatePrepared(result.LatestVersion)
+                ? "General_UpdatePrepared" : "General_UpdateAvailable";
+            UpdateInfoBar.Message = string.Format(loc[key], result.LatestVersion);
+        }
+        else
+        {
+            UpdateInfoBar.Severity = InfoBarSeverity.Informational;
+            UpdateInfoBar.Message = string.Format(loc["General_UpToDate"], result.CurrentVersion);
+        }
+    }
+
+    private void ShowUpdateError(string message)
+    {
+        UpdateInfoBar.IsOpen = true;
+        UpdateInfoBar.Title = LocalizationService.Instance["General_UpdatesSection"];
+        UpdateInfoBar.Severity = InfoBarSeverity.Error;
+        UpdateInfoBar.Message = LocalizationService.Instance[message];
+    }
+
+    private void OnOpenUpdateReleaseClicked(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_updateReleaseUrl)) OpenUrl(_updateReleaseUrl);
+    }
+
     private async void OnApplyUpdateClicked(object sender, RoutedEventArgs e)
     {
+        _updateBusy = true;
         ApplyUpdateBtn.IsEnabled = false;
         CheckUpdatesBtn.IsEnabled = false;
         UpdateProgressRing.Visibility = Visibility.Visible;
         UpdateInfoBar.IsOpen = true;
         UpdateInfoBar.Severity = InfoBarSeverity.Informational;
-        UpdateInfoBar.Title = LocalizationService.Instance["General_UpdatesSection"];
-        UpdateInfoBar.Message = string.Format(LocalizationService.Instance["General_UpdatingMessage"], 0);
+        var loc = LocalizationService.Instance;
+        UpdateInfoBar.Title = loc["General_UpdatesSection"];
+        UpdateInfoBar.Message = loc["Nav_ApplyingUpdate"];
 
         try
         {
-            await UpdateService.Instance.DownloadAndApplyVelopackUpdateAsync(percent =>
+            bool applied = await UpdateService.Instance.DownloadAndApplyVelopackUpdateAsync(percent =>
             {
                 Dispatcher.InvokeAsync(() =>
                 {
-                    UpdateInfoBar.Message = string.Format(LocalizationService.Instance["General_UpdatingMessage"], percent);
+                    if (_updateBusy)
+                        UpdateInfoBar.Message = string.Format(loc["General_UpdatingMessage"], percent);
                 });
             });
+
+            if (!applied)
+                ShowUpdateError("Nav_UpdateFailed");
         }
         catch (Exception ex)
         {
-            UpdateInfoBar.Severity = InfoBarSeverity.Error;
-            UpdateInfoBar.Message = ex.Message;
+            AppLogger.Warn("GeneralSettings", $"Update failed: {ex.Message}");
+            ShowUpdateError("Nav_UpdateFailed");
+        }
+        finally
+        {
+            _updateBusy = false;
             ApplyUpdateBtn.IsEnabled = true;
             CheckUpdatesBtn.IsEnabled = true;
             UpdateProgressRing.Visibility = Visibility.Collapsed;
         }
     }
+
+    private void OnUpdateFound(UpdateCheckResult _) => OnUpdatePrepared();
 
     private void OnSupportOfuseClicked(object sender, RoutedEventArgs e)
     {

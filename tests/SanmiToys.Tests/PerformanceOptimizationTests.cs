@@ -107,13 +107,11 @@ public class PerformanceOptimizationTests
         var format = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
         var provider = new LowLatencyMonitorWaveProvider(format, format);
 
-        // 初期状態はプリバッファ待機中 (48kHz * 6ms = 288 frames)
         Assert.True(provider.IsPrebuffering);
-        Assert.Equal(288, provider.PrebufferTargetFrames);
-        Assert.Equal(1152, provider.MaxLatencyFrames); // 24ms ハードキャップ
+        Assert.Equal(960, provider.PrebufferTargetFrames);
 
         int frameBytes = 8; // 32bit float * 2ch
-        int halfCushionFrames = 160; // < 288 frames
+        int halfCushionFrames = 800;
         byte[] inputChunk = new byte[halfCushionFrames * frameBytes];
         for (int i = 0; i < halfCushionFrames; i++)
         {
@@ -124,17 +122,16 @@ public class PerformanceOptimizationTests
         // 1. プリバッファ目標未満のデータを投入
         provider.AddRecordedBytes(inputChunk, 0, inputChunk.Length);
         Assert.True(provider.IsPrebuffering);
-        Assert.Equal(160, provider.AvailableFrames);
+        Assert.Equal(800, provider.AvailableFrames);
         Assert.True(provider.CurrentPeakLevel >= 0.49f);
 
-        // 2. プリバッファ完了前に Read が呼ばれても、蓄積中の 160 フレームは消費されず保持される
-        byte[] outBuf = new byte[120 * frameBytes];
+        // 20ms の再生要求に対して、再生1回分と予備が揃うまでデータを消費しない。
+        byte[] outBuf = new byte[960 * frameBytes];
         int bytesRead = provider.Read(outBuf, 0, outBuf.Length);
         Assert.Equal(outBuf.Length, bytesRead);
-        Assert.Equal(160, provider.AvailableFrames);
+        Assert.Equal(800, provider.AvailableFrames);
         Assert.True(provider.IsPrebuffering);
 
-        // 3. 追加で 200 フレーム投入（合計 360 >= 288）するとプリバッファ完了となり再生開始
         byte[] secondChunk = new byte[200 * frameBytes];
         for (int i = 0; i < 200; i++)
         {
@@ -142,16 +139,17 @@ public class PerformanceOptimizationTests
             BinaryPrimitives.WriteSingleLittleEndian(secondChunk.AsSpan(i * 8 + 4), 0.5f);
         }
         provider.AddRecordedBytes(secondChunk, 0, secondChunk.Length);
-        Assert.False(provider.IsPrebuffering);
-        Assert.Equal(360, provider.AvailableFrames);
+        provider.Read(outBuf, 0, outBuf.Length);
+        Assert.True(provider.IsPrebuffering);
+        Assert.Equal(1000, provider.AvailableFrames);
 
-        // 4. 通常再生で 120 フレーム読み出すと、残りの 240 フレーム（5ms）が安全クッションとして残る
+        provider.AddRecordedBytes(inputChunk, 0, inputChunk.Length);
         provider.Read(outBuf, 0, outBuf.Length);
         Assert.False(provider.IsPrebuffering);
-        Assert.Equal(240, provider.AvailableFrames);
+        Assert.Equal(840, provider.AvailableFrames);
 
         // 5. 万一の大規模遅延で全フレームを超える読み出し（アンダーラン）が起きた場合、再びプリバッファ待機に戻る
-        byte[] hugeOutBuf = new byte[600 * frameBytes];
+        byte[] hugeOutBuf = new byte[1000 * frameBytes];
         provider.Read(hugeOutBuf, 0, hugeOutBuf.Length);
         Assert.Equal(0, provider.AvailableFrames);
         Assert.True(provider.IsPrebuffering);
@@ -164,31 +162,24 @@ public class PerformanceOptimizationTests
         var provider = new LowLatencyMonitorWaveProvider(format, format);
         int frameBytes = 8;
 
-        // 1. 発話中データ 800 フレーム（約 16.7ms: ソフト閾値 14ms 超・ハード上限 24ms 未満）を投入
-        byte[] speechChunk = new byte[800 * frameBytes];
-        for (int i = 0; i < 800; i++)
+        // 発話中はソフト閾値で音声を捨てない。
+        byte[] speechChunk = new byte[1900 * frameBytes];
+        for (int i = 0; i < 1900; i++)
         {
             BinaryPrimitives.WriteSingleLittleEndian(speechChunk.AsSpan(i * 8), 0.35f);
             BinaryPrimitives.WriteSingleLittleEndian(speechChunk.AsSpan(i * 8 + 4), 0.35f);
         }
         provider.AddRecordedBytes(speechChunk, 0, speechChunk.Length);
+        byte[] playback = new byte[120 * frameBytes];
+        provider.Read(playback, 0, playback.Length);
         Assert.False(provider.IsPrebuffering);
-        // 発話中なので 14ms 超でも切られずそのまま保持される（ブツ切れ防止）
-        Assert.Equal(800, provider.AvailableFrames);
+        Assert.Equal(1780, provider.AvailableFrames);
 
-        // 2. 無音チャンク（息継ぎ）が来ると、ソフト収束が発動し 8ms (384 frames) へ静かに短縮される
         byte[] silentChunk = new byte[48 * frameBytes]; // 全 0
         provider.AddRecordedBytes(silentChunk, 0, silentChunk.Length);
-        Assert.Equal(384, provider.AvailableFrames);
+        Assert.Equal(1152, provider.AvailableFrames);
 
-        // 3. 発話中でもハード上限 24ms (1152 frames) を超える蓄積は即 10ms (480 frames) へ強制収束される
-        byte[] burstSpeech = new byte[900 * frameBytes];
-        for (int i = 0; i < 900; i++)
-        {
-            BinaryPrimitives.WriteSingleLittleEndian(burstSpeech.AsSpan(i * 8), 0.4f);
-            BinaryPrimitives.WriteSingleLittleEndian(burstSpeech.AsSpan(i * 8 + 4), 0.4f);
-        }
-        provider.AddRecordedBytes(burstSpeech, 0, burstSpeech.Length);
-        Assert.Equal(480, provider.AvailableFrames);
+        provider.AddRecordedBytes(speechChunk, 0, speechChunk.Length);
+        Assert.Equal(1536, provider.AvailableFrames);
     }
 }

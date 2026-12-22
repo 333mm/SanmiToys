@@ -8,80 +8,44 @@
       mc:Ignorable="d" 
       d:DesignHeight="700" d:DesignWidth="800"
       Title="{loc:Loc Nav_Dashboard}">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,24">
-        <StackPanel MaxWidth="860" HorizontalAlignment="Stretch">
-            
-            <!-- Hero Banner -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  Padding="24,18,24,28">
+        <StackPanel MaxWidth="940" HorizontalAlignment="Stretch">
             <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="14"
-                    Padding="24,20"
-                    Margin="0,0,0,20">
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1" CornerRadius="20" Margin="0,0,0,22">
                 <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    
-                    <!-- アプリアイコンプレート -->
-                    <Border Width="52" Height="52" CornerRadius="12"
-                            Background="{DynamicResource SubtleFillColorSecondaryBrush}"
-                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            Margin="0,0,20,0" VerticalAlignment="Center">
-                        <Image Source="pack://application:,,,/SanmiToys.Host;component/Assets/app.png"
-                               Width="36" Height="36"
-                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                               RenderOptions.BitmapScalingMode="HighQuality"/>
-                    </Border>
-
-                    <!-- タイトル & サブタイトル -->
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{loc:Loc Dashboard_Title}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                            <Border Margin="10,0,0,0" Padding="7,2" CornerRadius="5" Background="{DynamicResource SubtleFillColorSecondaryBrush}" VerticalAlignment="Center">
-                                <TextBlock Text="v1.0" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                            </Border>
-                        </StackPanel>
-                        <TextBlock Text="{loc:Loc Dashboard_Subtitle}" 
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" 
-                                   FontSize="13" Margin="0,4,0,0"/>
+                    <Border Background="{DynamicResource AccentFillColorDefaultBrush}"
+                            CornerRadius="19" Opacity="0.09" IsHitTestVisible="False"/>
+                    <StackPanel Margin="24,22">
+                        <TextBlock Text="SanmiToys" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Text="{loc:Loc Nav_Dashboard}" FontSize="32" FontWeight="Bold"
+                                   TextWrapping="Wrap" Margin="0,2,0,12"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                        <Border HorizontalAlignment="Left" Padding="10,5" CornerRadius="12"
+                                Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="CheckmarkCircle24" FontSize="14" Margin="0,0,6,0"
+                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                <TextBlock x:Name="ActiveModulesSummaryText" FontSize="12" FontWeight="SemiBold"
+                                           AutomationProperties.LiveSetting="Polite"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
-
-                    <!-- クイックステータスサマリーバッジ -->
-                    <Border Grid.Column="2"
-                            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
-                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="14,8"
-                            VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ui:SymbolIcon Symbol="CheckmarkCircle24" FontSize="16" Foreground="#10B981" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="ActiveModulesSummaryText" Text="-- / --" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
                 </Grid>
             </Border>
 
-            <!-- セクションヘッダー & クイックアクション -->
-            <Grid Margin="0,4,0,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="{loc:Loc Dashboard_EnabledModules}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <ui:Button x:Name="EnableAllBtn" Content="{loc:Loc Dashboard_EnableAll}" Appearance="Transparent" Padding="8,4" Margin="0,0,6,0" Click="OnEnableAllClicked"/>
-                    <ui:Button x:Name="DisableAllBtn" Content="{loc:Loc Dashboard_DisableAll}" Appearance="Transparent" Padding="8,4" Click="OnDisableAllClicked"/>
-                </StackPanel>
-            </Grid>
+            <WrapPanel Margin="0,0,0,10">
+                <ui:Button x:Name="EnableAllBtn" Content="{loc:Loc Dashboard_EnableAll}"
+                           Appearance="Transparent" Padding="10,5" Margin="0,0,6,4" Click="OnEnableAllClicked"/>
+                <ui:Button x:Name="DisableAllBtn" Content="{loc:Loc Dashboard_DisableAll}"
+                           Appearance="Transparent" Padding="10,5" Margin="0,0,0,4" Click="OnDisableAllClicked"/>
+            </WrapPanel>
 
-            <!-- Modules Cards Container -->
-            <StackPanel x:Name="ModulesPanel"/>
-
+            <Grid x:Name="ModulesPanel" SizeChanged="OnModulesPanelSizeChanged"/>
         </StackPanel>
     </ScrollViewer>
 </Page>
