@@ -51,18 +51,9 @@ public partial class OmniGlanceSettingsView : UserControl
         Dispatcher.InvokeAsync(SyncTrayUiFromSettings);
     }
 
-    internal static bool ShouldShowNotificationSettings(bool enableOverlay, bool enableTrayIcons)
-        => enableOverlay || enableTrayIcons;
-
     private void UpdateNotificationSettingsVisibility()
     {
-        var s = _module.Settings;
-        bool available = ShouldShowNotificationSettings(s.EnableOverlay, s.EnableTrayIcons);
-        NotificationOptionsTab.IsEnabled = available;
-        if (!available && NotificationOptionsTab.IsChecked == true)
-            GeneralOptionsTab.IsChecked = true;
-
-        bool showNotifications = available && NotificationOptionsTab.IsChecked == true;
+        bool showNotifications = NotificationOptionsTab.IsChecked == true;
         GeneralSettingsPanel.Visibility = showNotifications ? Visibility.Collapsed : Visibility.Visible;
         NotificationSettingsPanel.Visibility = showNotifications ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -71,6 +62,19 @@ public partial class OmniGlanceSettingsView : UserControl
     {
         if (_isInitializing) return;
         UpdateNotificationSettingsVisibility();
+        if (NotificationOptionsTab.IsChecked == true)
+        {
+            _isInitializing = true;
+            try
+            {
+                EnableLowBatteryAlertSwitch.IsChecked = _module.Settings.IsLowBatteryAlertEnabled;
+                EnableChargingAlertSwitch.IsChecked = _module.Settings.EnableChargingStateAlert;
+            }
+            finally
+            {
+                _isInitializing = false;
+            }
+        }
         SettingsScroller.ScrollToTop();
     }
 
@@ -154,6 +158,7 @@ public partial class OmniGlanceSettingsView : UserControl
 
         CriticalThresholdSlider.Value = s.CriticalBatteryThreshold;
         CriticalThresholdText.Text = $"{s.CriticalBatteryThreshold}%";
+        EnableLowBatteryAlertSwitch.IsChecked = s.IsLowBatteryAlertEnabled;
         EnableChargingAlertSwitch.IsChecked = s.EnableChargingStateAlert;
 
         NotificationPlacementDiagram.ShowSelection(s.NotificationPositionSlot);
@@ -927,6 +932,13 @@ public partial class OmniGlanceSettingsView : UserControl
         int val = (int)CriticalThresholdSlider.Value;
         CriticalThresholdText.Text = $"{val}%";
         _module.Settings.CriticalBatteryThreshold = val;
+        Save();
+    }
+
+    private void OnEnableLowBatteryAlertChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _module.Settings.LowBatteryAlertOverride = EnableLowBatteryAlertSwitch.IsChecked == true;
         Save();
     }
 

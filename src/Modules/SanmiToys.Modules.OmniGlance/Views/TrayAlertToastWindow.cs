@@ -29,7 +29,7 @@ public enum TaskbarEdge
 }
 
 /// <summary>
-/// OmniGlance がタスクトレイモードのみ（オーバーレイ OFF）で稼働している際に、
+/// OmniGlance のオーバーレイが無効なときに、
 /// バッテリー低下・CPU/GPU 高温・メモリ逼迫などの各種警告通知をタスクバー位置に準じて表示するトーストウィンドウ。
 /// </summary>
 public sealed class TrayAlertToastWindow : Window

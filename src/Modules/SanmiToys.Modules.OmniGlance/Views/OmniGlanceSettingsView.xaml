@@ -990,6 +990,20 @@
 
                     <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
 
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{loc:Loc OmniGlance_EnableLowBatteryAlert}" FontSize="13.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="EnableLowBatteryAlertSwitch" VerticalAlignment="Center"
+                                         AutomationProperties.Name="{loc:Loc OmniGlance_EnableLowBatteryAlert}"
+                                         Checked="OnEnableLowBatteryAlertChanged" Unchecked="OnEnableLowBatteryAlertChanged"/>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
                     <!-- バッテリー警告しきい値 -->
                     <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>

@@ -16,6 +16,18 @@ namespace SanmiToys.Tests;
 /// </summary>
 public class AppOutputAndOmniTrayTests
 {
+    [Theory]
+    [InlineData(1.0f, false, 30, true)]
+    [InlineData(1.0f, false, 0, true)]
+    [InlineData(1.0f, false, 100, false)]
+    [InlineData(0.65f, false, 30, false)]
+    [InlineData(1.0f, true, 30, false)]
+    public void InitialAppVolume_PreservesExistingWindowsLevelsAndMute(float current, bool muted, int volume, bool expected)
+    {
+        Assert.Equal(expected, SanmiToys.Modules.SwiftVolume.Core.DeviceEnumerationService
+            .ShouldApplyInitialAppVolume(current, muted, volume));
+    }
+
     [Fact]
     public void OmniGlanceSettingsView_UsesValidSymbolRegular()
     {
@@ -245,6 +257,10 @@ public class AppOutputAndOmniTrayTests
         module.Settings.TrayShowBattery = true;
         // 充電通知が有効だと、トレイのバッテリー表示を消しても監視が必要になる。
         module.Settings.EnableChargingStateAlert = false;
+        module.Settings.LowBatteryAlertOverride = null;
+        module.Settings.EnableCpuTempAlert = false;
+        module.Settings.EnableGpuTempAlert = false;
+        module.Settings.EnableMemoryAlert = false;
 
         await module.InitializeAsync();
         Assert.True(module.IsEnabled);

@@ -55,6 +55,7 @@ public class SwiftVolumeSettings
 
     // 音量未登録アプリの初期音量 (0 - 100%, デフォルト: 30%)
     public int DefaultAppVolumePercent { get; set; } = 30;
+    public System.Collections.Generic.List<string> InitializedAppVolumeSessions { get; set; } = new();
 
     // 過去の二重管理音量情報（AppVolumes, DeviceMasterVolumes）のクリーンリセットフラグ
     public bool VolumeDataResetV2 { get; set; } = false;

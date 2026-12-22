@@ -1843,7 +1843,7 @@ public partial class OmniIslandWindow : Window
     private void CheckPerformanceAlerts(SystemPerformanceInfo p)
     {
         var settings = _getSettings();
-        if (!settings.ShowPerformance || _isAlertActive) return;
+        if (_isAlertActive) return;
 
         var now = DateTime.Now;
 
@@ -1911,7 +1911,7 @@ public partial class OmniIslandWindow : Window
     private void OnLowBatteryAlert(DeviceBatteryInfo device)
     {
         var settings = _getSettings();
-        if (!settings.EnablePulseAnimation && !settings.ShowBattery) return;
+        if (!settings.IsLowBatteryAlertEnabled) return;
 
         var loc = LocalizationService.Instance;
         string title = device.IsCriticalBattery

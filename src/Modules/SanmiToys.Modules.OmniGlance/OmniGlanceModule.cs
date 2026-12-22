@@ -26,6 +26,7 @@ public class OmniGlanceModule : IToyModule
     private bool _isCalendarRunning;
     private bool _isOverlayActive;
     private bool _isTrayFeatureActive;
+    private bool _notificationsActive;
     private bool _isSystemPaused;
     private bool _systemEventsSubscribed;
     private DateTime _lastTrayCpuAlertTime = DateTime.MinValue;
@@ -88,11 +89,11 @@ public class OmniGlanceModule : IToyModule
         _perfService.Sampled += perf =>
         {
             _historyService.RecordPerformanceSnapshot(perf);
-            EvaluateTrayOnlyPerformanceAlerts(perf);
+            EvaluateStandalonePerformanceAlerts(perf);
         };
         _batteryService.DevicesUpdated += devices => _historyService.RecordBatterySnapshot(devices);
-        _batteryService.LowBatteryAlertTriggered += OnTrayOnlyLowBatteryAlert;
-        _batteryService.ChargingStateChanged += OnTrayOnlyChargingStateChanged;
+        _batteryService.LowBatteryAlertTriggered += OnStandaloneLowBatteryAlert;
+        _batteryService.ChargingStateChanged += OnStandaloneChargingStateChanged;
         _calendarService = new CalendarSyncService(() => _settings, s =>
         {
             _settings = s;
@@ -199,6 +200,8 @@ public class OmniGlanceModule : IToyModule
 
         if (paused)
         {
+            _notificationsActive = false;
+            RunOnUi(CloseStandaloneToast);
             if (_isPerfRunning)
             {
                 _perfService?.Stop();
@@ -262,9 +265,12 @@ public class OmniGlanceModule : IToyModule
 
         _isOverlayActive = overlayActive;
         _isTrayFeatureActive = trayActive;
+        _notificationsActive = moduleActive && !_isSystemPaused;
 
-        bool needPerf = !_isSystemPaused && (overlayActive || trayActive);
-        bool needBattery = !_isSystemPaused && (overlayActive || (trayActive && (_settings.TrayShowBattery || _settings.EnableChargingStateAlert)));
+        bool performanceAlertsEnabled = _settings.EnableCpuTempAlert || _settings.EnableGpuTempAlert || _settings.EnableMemoryAlert;
+        bool batteryAlertsEnabled = _settings.IsLowBatteryAlertEnabled || _settings.EnableChargingStateAlert;
+        bool needPerf = _notificationsActive && (overlayActive || trayActive || performanceAlertsEnabled);
+        bool needBattery = _notificationsActive && (overlayActive || (trayActive && _settings.TrayShowBattery) || batteryAlertsEnabled);
         bool needCalendar = overlayActive;
         AlarmTimerService.Instance.SetMonitoringEnabled(overlayActive);
 
@@ -342,12 +348,10 @@ public class OmniGlanceModule : IToyModule
             else
             {
                 _trayManager?.Stop();
-                RunOnUi(() =>
-                {
-                    try { _trayAlertToast?.Close(); } catch { }
-                    _trayAlertToast = null;
-                });
             }
+
+            if (!_notificationsActive || overlayActive || !(performanceAlertsEnabled || batteryAlertsEnabled))
+                RunOnUi(CloseStandaloneToast);
         }
     }
 
@@ -361,10 +365,10 @@ public class OmniGlanceModule : IToyModule
         return _calendarService?.SyncAsync() ?? Task.CompletedTask;
     }
 
-    internal void EvaluateTrayOnlyPerformanceAlerts(SystemPerformanceInfo perf, DateTime? nowOverride = null)
+    internal void EvaluateStandalonePerformanceAlerts(SystemPerformanceInfo perf, DateTime? nowOverride = null)
     {
         // オーバーレイ表示中は OmniIslandWindow 側がアラートを担うため二重発火を防止
-        if (!_isTrayFeatureActive || _isOverlayActive) return;
+        if (!_notificationsActive || _isOverlayActive) return;
 
         var now = nowOverride ?? DateTime.Now;
         var loc = LocalizationService.Instance;
@@ -426,18 +430,16 @@ public class OmniGlanceModule : IToyModule
         }
     }
 
-    private void OnTrayOnlyLowBatteryAlert(DeviceBatteryInfo device)
+    private void OnStandaloneLowBatteryAlert(DeviceBatteryInfo device)
     {
-        // オーバーレイ表示中は OmniIslandWindow 側が表示するため、タスクトレイ単独時のみここで表示
-        if (!_isTrayFeatureActive || _isOverlayActive) return;
+        if (!_notificationsActive || _isOverlayActive || !_settings.IsLowBatteryAlertEnabled) return;
 
         DispatchAlert(BuildBatteryAlertInfo(device));
     }
 
-    private void OnTrayOnlyChargingStateChanged(DeviceBatteryInfo device, bool isCharging)
+    private void OnStandaloneChargingStateChanged(DeviceBatteryInfo device, bool isCharging)
     {
-        // オーバーレイ表示中は OmniIslandWindow 側が表示するため、タスクトレイ単独時のみここで表示
-        if (!_isTrayFeatureActive || _isOverlayActive) return;
+        if (!_notificationsActive || _isOverlayActive || !_settings.EnableChargingStateAlert) return;
 
         DispatchAlert(BuildChargingAlertInfo(device, isCharging));
     }
@@ -510,8 +512,15 @@ public class OmniGlanceModule : IToyModule
         };
     }
 
-    private void DispatchAlert(IslandAlertInfo alert)
+    private void CloseStandaloneToast()
     {
+        _trayAlertToast?.Close();
+        _trayAlertToast = null;
+    }
+
+    private void DispatchAlert(IslandAlertInfo alert, bool preview = false)
+    {
+        if (!preview && !_notificationsActive) return;
         if (_isOverlayActive && _islandWindow != null)
         {
             _islandWindow.TriggerAlert(alert);
@@ -528,6 +537,7 @@ public class OmniGlanceModule : IToyModule
 
         RunOnUi(() =>
         {
+            if (!preview && !_notificationsActive) return;
             if (_trayAlertToast == null || !_trayAlertToast.IsLoaded)
             {
                 _trayAlertToast = new TrayAlertToastWindow(() => _settings);
@@ -556,14 +566,7 @@ public class OmniGlanceModule : IToyModule
             IsCriticalBattery = true
         };
 
-        if (_isOverlayActive && _islandWindow != null)
-        {
-            RunOnUi(() => _batteryService?.TriggerAlert(testDev));
-        }
-        else
-        {
-            DispatchAlert(BuildBatteryAlertInfo(testDev));
-        }
+        DispatchAlert(BuildBatteryAlertInfo(testDev), preview: true);
     }
 
     public void TriggerTestCpuTempAlert()
@@ -578,7 +581,7 @@ public class OmniGlanceModule : IToyModule
             BadgeText = "HOT",
             Symbol = Wpf.Ui.Controls.SymbolRegular.DeveloperBoard20,
             AlertColor = System.Windows.Media.Color.FromRgb(0xD9, 0x36, 0x3E)
-        });
+        }, preview: true);
     }
 
     public void TriggerTestGpuTempAlert()
@@ -593,7 +596,7 @@ public class OmniGlanceModule : IToyModule
             BadgeText = "HOT",
             Symbol = Wpf.Ui.Controls.SymbolRegular.WindowDevTools20,
             AlertColor = System.Windows.Media.Color.FromRgb(0xD9, 0x36, 0x3E)
-        });
+        }, preview: true);
     }
 
     public void TriggerTestMemoryAlert()
@@ -608,7 +611,7 @@ public class OmniGlanceModule : IToyModule
             BadgeText = "FULL",
             Symbol = Wpf.Ui.Controls.SymbolRegular.Ram20,
             AlertColor = System.Windows.Media.Color.FromRgb(0xD9, 0x6B, 0x00)
-        });
+        }, preview: true);
     }
 
     public object? CreateSettingsView()

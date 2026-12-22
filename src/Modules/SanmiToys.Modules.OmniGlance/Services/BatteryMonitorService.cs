@@ -210,6 +210,12 @@ public class BatteryMonitorService : IDisposable
 
     private static bool CheckAndTriggerAlert(DeviceBatteryInfo device, OmniGlanceSettings settings, Action<DeviceBatteryInfo>? alertCallback)
     {
+        if (!settings.IsLowBatteryAlertEnabled || !device.IsOptionEnabled)
+        {
+            device.LastAlertedLevel = -1;
+            return false;
+        }
+
         if (device.IsCharging)
         {
             // 充電中で残量がしきい値を超えて回復した場合はアラート履歴をリセット

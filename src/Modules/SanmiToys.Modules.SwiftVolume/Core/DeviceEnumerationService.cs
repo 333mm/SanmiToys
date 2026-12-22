@@ -7,6 +7,7 @@ using System.Text;
 using System.Windows.Media.Imaging;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
+using SanmiToys.Modules.SwiftVolume.Models;
 
 namespace SanmiToys.Modules.SwiftVolume.Core;
 
@@ -792,7 +793,39 @@ public class DeviceEnumerationService : IDisposable
     /// セッション音量を確実に 100% (1.0f) かつミュート解除に復帰させる。
     /// （未登録アプリの音量設定等には絶対に引きずられないようにする）
     /// </summary>
-    public void ResetExcludedSessionsVolumeToDefault()
+    public void ResetExcludedSessionsVolumeToDefault() => VisitSessionVolumes(resetExcluded: true, configureNewSession: null);
+
+    internal bool InitializeAppSessionVolumes(SwiftVolumeSettings settings, Func<bool> isRunning, bool resetExcluded = false)
+    {
+        var known = new HashSet<string>(settings.InitializedAppVolumeSessions ?? [], StringComparer.OrdinalIgnoreCase);
+        var observed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int defaultPercent = Math.Clamp(settings.DefaultAppVolumePercent, 0, 100);
+
+        VisitSessionVolumes(resetExcluded, (deviceId, session) =>
+        {
+            if (!isRunning() || session.State != AudioSessionState.AudioSessionStateActive) return;
+            // 同一アプリのセッションを再生のたびに初期化しないよう、インスタンスではなくセッション ID を使う。
+            string sessionId = session.GetSessionIdentifier;
+            if (string.IsNullOrWhiteSpace(sessionId)) return;
+            string key = deviceId + "\n" + sessionId;
+            if (known.Contains(key)) return;
+
+            var volume = session.SimpleAudioVolume;
+            if (ShouldApplyInitialAppVolume(volume.Volume, volume.Mute, defaultPercent))
+                volume.Volume = defaultPercent / 100f;
+            observed.Add(key);
+        }, isRunning);
+
+        if (observed.Count == 0) return false;
+        known.UnionWith(observed);
+        settings.InitializedAppVolumeSessions = known.ToList();
+        return true;
+    }
+
+    internal static bool ShouldApplyInitialAppVolume(float current, bool muted, int defaultPercent) =>
+        !muted && Math.Abs(current - 1.0f) < 0.0001f && defaultPercent < 100;
+
+    private void VisitSessionVolumes(bool resetExcluded, Action<string, AudioSessionControl>? configureNewSession, Func<bool>? isRunning = null)
     {
         try
         {
@@ -804,8 +837,10 @@ public class DeviceEnumerationService : IDisposable
                 {
                     using (dev)
                     {
+                        if (isRunning?.Invoke() == false) return;
                         var sessionManager = dev.AudioSessionManager;
                         if (sessionManager == null) continue;
+                        string deviceId = configureNewSession != null ? dev.ID : "";
                         var sessions = sessionManager.Sessions;
                         int count = 0;
                         try { count = sessions.Count; } catch { count = 0; }
@@ -818,14 +853,17 @@ public class DeviceEnumerationService : IDisposable
 
                             try
                             {
-                                if (s.State == AudioSessionState.AudioSessionStateExpired) continue;
+                                if (isRunning?.Invoke() == false) return;
+                                if (s.State == AudioSessionState.AudioSessionStateExpired || s.IsSystemSoundsSession) continue;
                                 uint pid = 0;
                                 try { pid = s.GetProcessID; } catch { }
+                                if (pid == 0 || pid == (uint)Environment.ProcessId) continue;
                                 string dName = s.DisplayName ?? "";
                                 var (name, _) = GetProcessMeta(pid);
 
                                 if (IsExcludedSession(name, dName, pid))
                                 {
+                                    if (!resetExcluded) continue;
                                     if (Math.Abs(s.SimpleAudioVolume.Volume - 1.0f) > 0.005f)
                                     {
                                         s.SimpleAudioVolume.Volume = 1.0f;
@@ -835,8 +873,13 @@ public class DeviceEnumerationService : IDisposable
                                         s.SimpleAudioVolume.Mute = false;
                                     }
                                 }
+                                else
+                                {
+                                    configureNewSession?.Invoke(deviceId, s);
+                                }
                             }
                             catch { }
+                            finally { s.Dispose(); }
                         }
                     }
                 }

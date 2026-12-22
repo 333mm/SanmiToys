@@ -49,15 +49,46 @@ public class TrayAlertAndNotificationSettingsTests
         Assert.Equal(IslandPositionSlot.StartStart, restored.PositionSlot);
     }
 
-    [Theory]
-    [InlineData(true, true, true)]
-    [InlineData(true, false, true)]
-    [InlineData(false, true, true)]
-    [InlineData(false, false, false)]
-    public void NotificationSettings_VisibleWhenEitherOverlayOrTrayIsEnabled(
-        bool enableOverlay, bool enableTrayIcons, bool expectedVisible)
+    [Fact]
+    public async Task OmniGlanceModule_NotificationsWorkWithoutTrayOrOverlay()
     {
-        Assert.Equal(expectedVisible, OmniGlanceSettingsView.ShouldShowNotificationSettings(enableOverlay, enableTrayIcons));
+        var module = new OmniGlanceModule(new SettingsService()) { SkipTrayUiForTest = true };
+        var settings = module.Settings;
+        settings.IsEnabled = true;
+        settings.EnableTrayIcons = false;
+        settings.EnableOverlay = false;
+        settings.EnableCpuTempAlert = true;
+        settings.CpuTempAlertThreshold = 80;
+        settings.EnableGpuTempAlert = false;
+        settings.EnableMemoryAlert = false;
+        settings.LowBatteryAlertOverride = true;
+        settings.EnableChargingStateAlert = true;
+        var alerts = new List<IslandAlertInfo>();
+        module.TrayAlertDispatchedForTest = alerts.Add;
+
+        await module.InitializeAsync();
+        try
+        {
+            Assert.False(module.IsTrayFeatureActive);
+            Assert.False(module.IsOverlayActive);
+            Assert.True(module.IsPerfServiceRunning);
+            Assert.True(module.IsBatteryServiceRunning);
+            Assert.False(module.IsCalendarServiceRunning);
+            var sample = new SystemPerformanceInfo { CpuTemperature = 90 };
+            module.EvaluateStandalonePerformanceAlerts(sample);
+            Assert.Contains(alerts, alert => alert.Type == IslandAlertType.CpuTemperature);
+
+            settings.EnableCpuTempAlert = false;
+            settings.LowBatteryAlertOverride = false;
+            settings.EnableChargingStateAlert = false;
+            module.SyncTrayAndServicesState();
+            Assert.False(module.IsPerfServiceRunning);
+            Assert.False(module.IsBatteryServiceRunning);
+        }
+        finally
+        {
+            module.Stop();
+        }
     }
 
     [Fact]
@@ -130,17 +161,17 @@ public class TrayAlertAndNotificationSettingsTests
         // 1. CPU 高温
         var perf = new SystemPerformanceInfo { CpuTemperature = 86, GpuTemperature = 50, RamUsage = 50 };
         var now = new DateTime(2026, 12, 11, 12, 0, 0);
-        module.EvaluateTrayOnlyPerformanceAlerts(perf, now);
+        module.EvaluateStandalonePerformanceAlerts(perf, now);
 
         // 2. GPU 高温
         perf.CpuTemperature = 55;
         perf.GpuTemperature = 84;
-        module.EvaluateTrayOnlyPerformanceAlerts(perf, now.AddSeconds(5));
+        module.EvaluateStandalonePerformanceAlerts(perf, now.AddSeconds(5));
 
         // 3. メモリ逼迫
         perf.GpuTemperature = 55;
         perf.RamUsage = 92;
-        module.EvaluateTrayOnlyPerformanceAlerts(perf, now.AddSeconds(10));
+        module.EvaluateStandalonePerformanceAlerts(perf, now.AddSeconds(10));
 
         // 4. バッテリー低下警告（テストトリガー経由）
         module.TriggerTestBatteryAlert();
@@ -156,7 +187,7 @@ public class TrayAlertAndNotificationSettingsTests
         module.Settings.EnableOverlay = true;
         module.SyncTrayAndServicesState();
         perf.CpuTemperature = 90;
-        module.EvaluateTrayOnlyPerformanceAlerts(perf, now.AddMinutes(10));
+        module.EvaluateStandalonePerformanceAlerts(perf, now.AddMinutes(10));
         Assert.Empty(dispatched);
 
         module.Stop();
@@ -338,6 +369,7 @@ public class TrayAlertAndNotificationSettingsTests
         module.Settings.EnableTrayIcons = true;
         module.Settings.TrayShowBattery = false;
         module.Settings.EnableChargingStateAlert = false;
+        module.Settings.LowBatteryAlertOverride = false;
 
         await module.InitializeAsync();
         Assert.False(module.IsBatteryServiceRunning);

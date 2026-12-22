@@ -232,6 +232,10 @@ public class OmniGlanceSettings
     public List<string> DisabledDeviceIds { get; set; } = new();
     public int LowBatteryThreshold { get; set; } = 20;
     public int CriticalBatteryThreshold { get; set; } = 10;
+    public bool? LowBatteryAlertOverride { get; set; }
+
+    internal bool IsLowBatteryAlertEnabled => LowBatteryAlertOverride ??
+        (IsBatteryDisplayEnabled() || (EnableOverlay && EnablePulseAnimation));
 
     private bool? _enableChargingStateAlert;
 

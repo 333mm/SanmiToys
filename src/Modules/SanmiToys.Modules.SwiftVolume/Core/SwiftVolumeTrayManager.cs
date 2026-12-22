@@ -42,6 +42,7 @@ public class SwiftVolumeTrayManager : IDisposable
     private readonly DispatcherTimer _pollTimer;
     private readonly DispatcherTimer _micPollTimer;
     private int _isPolling = 0;
+    private int _appVolumeScanInProgress;
     private int _isMicPolling = 0;
     private readonly MeteringService _meteringService = new();
 
@@ -532,6 +533,8 @@ public class SwiftVolumeTrayManager : IDisposable
                         _ = ApplyFxSoundDeviceChangeAsync();
                     }
                 }
+
+                ScanAppVolumes(resetExcluded: false);
             }
             catch (Exception ex)
             {
@@ -692,8 +695,7 @@ public class SwiftVolumeTrayManager : IDisposable
         // 過去の二重管理音量情報（AppVolumes, DeviceMasterVolumes）をクリーンリセット
         var curSettings = _settingsAccessor();
         SwiftVolumeSettingsHelper.ResetAllVolumeData(curSettings);
-        SwiftVolumeSettingsHelper.PurgeExcludedAppVolumes(curSettings);
-        _deviceService.ResetExcludedSessionsVolumeToDefault();
+        ApplyAllAppVolumesAsync();
 
         // 起動時の音量復元・Watchdog 開始
         RestoreAllDeviceVolumesAsync();
@@ -863,19 +865,24 @@ public class SwiftVolumeTrayManager : IDisposable
 
     private void ApplyAllAppVolumesAsync()
     {
-        // Windows音量ミキサー準拠設計:
-        // OSが保持する各アプリの音量状態を尊重し、不要な強制上書きループを廃止。
-        // 除外対象アプリ（FxSound等）のみ音量100%・ミュート解除を保証。
-        Task.Run(() =>
+        _ = Task.Run(() => ScanAppVolumes(resetExcluded: true));
+    }
+
+    private void ScanAppVolumes(bool resetExcluded)
+    {
+        bool CanScan() => _isStarted && !_isSuspended;
+        if (!CanScan() || Interlocked.CompareExchange(ref _appVolumeScanInProgress, 1, 0) != 0) return;
+        try
         {
-            try
-            {
-                var curSettings = _settingsAccessor();
-                SwiftVolumeSettingsHelper.PurgeExcludedAppVolumes(curSettings);
-                _deviceService.ResetExcludedSessionsVolumeToDefault();
-            }
-            catch { }
-        });
+            var settings = _settingsAccessor();
+            if (resetExcluded) SwiftVolumeSettingsHelper.PurgeExcludedAppVolumes(settings);
+            if (_deviceService.InitializeAppSessionVolumes(settings, CanScan, resetExcluded))
+                SwiftVolumeSettingsHelper.SaveSettingsDebounced(settings);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _appVolumeScanInProgress, 0);
+        }
     }
 
     public void Stop()
