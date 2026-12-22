@@ -1970,7 +1970,7 @@ public partial class OmniIslandWindow : Window
                     => Color.FromRgb(0xD9, 0x36, 0x3E),
                 IslandAlertType.LowBattery or IslandAlertType.MemoryUsage
                     => Color.FromRgb(0xD9, 0x6B, 0x00),
-                IslandAlertType.ChargingStarted or IslandAlertType.ChargingStopped
+                IslandAlertType.ChargingStarted or IslandAlertType.ChargingStopped or IslandAlertType.ChargingCompleted
                     => alert.AlertColor,
                 _ => alert.AlertColor.R > 0xEE && alert.AlertColor.G > 0x80
                     ? Color.FromRgb(0xD9, 0x6B, 0x00)
@@ -2022,7 +2022,7 @@ public partial class OmniIslandWindow : Window
 
             if (settings.EnableAlertSound)
             {
-                OmniGlanceSoundPlayer.PlayAlertSound();
+                OmniGlanceSoundPlayer.PlayNotificationSound(alert.Type);
             }
 
             if (settings.EnablePulseAnimation)

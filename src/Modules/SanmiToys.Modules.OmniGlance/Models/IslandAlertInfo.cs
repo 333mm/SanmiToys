@@ -11,7 +11,8 @@ public enum IslandAlertType
     GpuTemperature,
     MemoryUsage,
     ChargingStarted,
-    ChargingStopped
+    ChargingStopped,
+    ChargingCompleted
 }
 
 public class IslandAlertInfo

@@ -2,18 +2,19 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
+using SanmiToys.Modules.OmniGlance.Models;
 
 namespace SanmiToys.Modules.OmniGlance.Core;
 
 /// <summary>
-/// OmniGlanceの警告通知用効果音プレイヤー (winmm PlaySound 使用)。
+/// OmniGlance の警告音と充電通知音を再生します。
 /// 耳障りな電子ビープではなく、澄んだソフトグラスベル調の2連アテンションチャイムをインメモリ WAV 合成で再生する。
 /// 明確な無音ブレスを挟む2連パルス構造により、マイクミュート音との混同を防ぎつつ直感的な注意喚起を実現する。
 /// </summary>
 public static class OmniGlanceSoundPlayer
 {
     [DllImport("winmm.dll", SetLastError = true)]
-    private static extern bool PlaySound(byte[] ptrToSound, IntPtr hmod, uint fdwSound);
+    private static extern bool PlaySound(IntPtr ptrToSound, IntPtr hmod, uint fdwSound);
 
     private const uint SND_ASYNC = 0x0001;
     private const uint SND_NODEFAULT = 0x0002;
@@ -23,13 +24,30 @@ public static class OmniGlanceSoundPlayer
 
     // 警告用2連ソフトグラスチャイム (F5 698.46Hz 基調 + 繊細な完全5度クリスタル倍音, 1打目 90ms, 無音ブレス 35ms, 2打目 215ms)
     private static readonly byte[] _alertChimeWav = GenerateAlertChimeWav(698.46, 90, 35, 215, 0.28);
+    private static readonly byte[] _chargingStartedWav = GenerateChargingWav((0, 69, 230), (120, 76, 330));
+    private static readonly byte[] _chargingCompletedWav = GenerateChargingWav((0, 72, 450), (35, 76, 420), (70, 79, 470));
 
     private static long _lastPlayTicks = 0;
 
     /// <summary>
     /// 警告表示時の効果音（モダンな2連ソフトチャイム）を再生します。
     /// </summary>
-    public static void PlayAlertSound()
+    public static void PlayAlertSound() => PlayWav(_alertChimeWav);
+
+    internal static void PlayNotificationSound(IslandAlertType type)
+    {
+        if (GetNotificationWav(type) is { } wav) PlayWav(wav);
+    }
+
+    internal static byte[]? GetNotificationWav(IslandAlertType type) => type switch
+    {
+        IslandAlertType.ChargingStarted => _chargingStartedWav,
+        IslandAlertType.ChargingCompleted => _chargingCompletedWav,
+        IslandAlertType.ChargingStopped => null,
+        _ => _alertChimeWav
+    };
+
+    private static void PlayWav(byte[] wav)
     {
         long now = Environment.TickCount64;
         long last = Interlocked.Read(ref _lastPlayTicks);
@@ -38,7 +56,7 @@ public static class OmniGlanceSoundPlayer
 
         try
         {
-            PlaySound(_alertChimeWav, IntPtr.Zero, SND_ASYNC | SND_MEMORY | SND_NODEFAULT);
+            PlaySound(Marshal.UnsafeAddrOfPinnedArrayElement(wav, 0), IntPtr.Zero, SND_ASYNC | SND_MEMORY | SND_NODEFAULT);
         }
         catch { }
     }
@@ -47,6 +65,32 @@ public static class OmniGlanceSoundPlayer
     /// 警告通知 WAV バイト配列を取得します（テスト検証用）。
     /// </summary>
     internal static byte[] GetAlertWavBytes() => _alertChimeWav;
+
+    // 試聴 B のベル。開始は A4 → E5、満充電は C5–E5–G5。
+    private static byte[] GenerateChargingWav(params (int OnsetMs, int Midi, int DurationMs)[] notes)
+    {
+        var buffer = new double[SampleRate * (notes[^1].OnsetMs + notes[^1].DurationMs) / 1000];
+        foreach (var (onset, midi, duration) in notes)
+        {
+            int start = SampleRate * onset / 1000;
+            int length = SampleRate * duration / 1000;
+            double seconds = duration / 1000.0;
+            double angularFrequency = 2 * Math.PI * 440 * Math.Pow(2, (midi - 69) / 12.0);
+
+            for (int i = 0; i < length; i++)
+            {
+                double time = i / (double)SampleRate;
+                double attack = 0.5 - 0.5 * Math.Cos(Math.PI * Math.Min(1, time / 0.003));
+                double release = 0.5 - 0.5 * Math.Cos(Math.PI * Math.Min(1, (seconds - time) / 0.035));
+                double phase = angularFrequency * time;
+                double body = Math.Sin(phase) * Math.Exp(-time / (seconds * 0.37));
+                double overtones = (0.32 * Math.Sin(2.01 * phase) + 0.12 * Math.Sin(2.76 * phase))
+                    * Math.Exp(-time / (seconds * 0.15));
+                buffer[start + i] += 0.105 * (body + overtones) * attack * release;
+            }
+        }
+        return EncodeMonoPcm16Wav(buffer);
+    }
 
     /// <summary>
     /// モダンな2連ソフトグラスベル調チャイムの WAV バイト配列を生成します。
@@ -181,6 +225,9 @@ public static class OmniGlanceSoundPlayer
             bw.Write(pcm);
         }
 
-        return ms.ToArray();
+        // PlaySound が非同期再生中も参照するため、固定した配列を使う。
+        var wav = GC.AllocateUninitializedArray<byte>((int)ms.Length, pinned: true);
+        ms.GetBuffer().AsSpan(0, wav.Length).CopyTo(wav);
+        return wav;
     }
 }

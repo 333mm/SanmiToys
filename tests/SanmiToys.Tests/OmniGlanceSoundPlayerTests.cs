@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using SanmiToys.Modules.OmniGlance.Core;
+using SanmiToys.Modules.OmniGlance.Models;
 using Xunit;
 
 namespace SanmiToys.Tests;
@@ -11,6 +12,21 @@ namespace SanmiToys.Tests;
 /// </summary>
 public class OmniGlanceSoundPlayerTests
 {
+    [Fact]
+    public void ChargingEventsSelectDifferentSoundsFromWarnings()
+    {
+        var warning = OmniGlanceSoundPlayer.GetNotificationWav(IslandAlertType.LowBattery);
+        var start = OmniGlanceSoundPlayer.GetNotificationWav(IslandAlertType.ChargingStarted);
+        var complete = OmniGlanceSoundPlayer.GetNotificationWav(IslandAlertType.ChargingCompleted);
+
+        Assert.Same(OmniGlanceSoundPlayer.GetAlertWavBytes(), warning);
+        Assert.NotNull(start);
+        Assert.NotNull(complete);
+        Assert.Equal(44 + 44100 * 450 / 1000 * 2, start.Length);
+        Assert.Equal(44 + 44100 * 540 / 1000 * 2, complete.Length);
+        Assert.Null(OmniGlanceSoundPlayer.GetNotificationWav(IslandAlertType.ChargingStopped));
+    }
+
     [Fact]
     public void GenerateAlertChimeWav_ProducesValidRiffWaveHeader()
     {

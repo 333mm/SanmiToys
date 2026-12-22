@@ -255,7 +255,7 @@ public sealed class TrayAlertToastWindow : Window
                 => Color.FromRgb(0xD9, 0x36, 0x3E),
             IslandAlertType.LowBattery or IslandAlertType.MemoryUsage
                 => Color.FromRgb(0xD9, 0x6B, 0x00),
-            IslandAlertType.ChargingStarted or IslandAlertType.ChargingStopped
+            IslandAlertType.ChargingStarted or IslandAlertType.ChargingStopped or IslandAlertType.ChargingCompleted
                 => alert.AlertColor,
             _ => alert.AlertColor
         };
@@ -304,7 +304,7 @@ public sealed class TrayAlertToastWindow : Window
 
         if (settings.EnableAlertSound)
         {
-            OmniGlanceSoundPlayer.PlayAlertSound();
+            OmniGlanceSoundPlayer.PlayNotificationSound(alert.Type);
         }
 
         _dismissTimer.Stop();

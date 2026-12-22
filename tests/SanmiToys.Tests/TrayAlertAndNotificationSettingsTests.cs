@@ -316,7 +316,7 @@ public class TrayAlertAndNotificationSettingsTests
 
             dev.BatteryLevel = 100;
             var fullAlert = OmniGlanceModule.BuildChargingAlertInfo(dev, isCharging: false);
-            Assert.Equal(IslandAlertType.ChargingStopped, fullAlert.Type);
+            Assert.Equal(IslandAlertType.ChargingCompleted, fullAlert.Type);
             Assert.Equal("FULL", fullAlert.BadgeText);
             Assert.Equal(loc["OmniGlance_Alert_ChargingCompletedTitle"], fullAlert.Title);
         }

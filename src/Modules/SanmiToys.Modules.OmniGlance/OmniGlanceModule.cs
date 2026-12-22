@@ -466,7 +466,7 @@ public class OmniGlanceModule : IToyModule
         bool isCompleted = device.BatteryLevel >= 99;
         return new IslandAlertInfo
         {
-            Type = IslandAlertType.ChargingStopped,
+            Type = isCompleted ? IslandAlertType.ChargingCompleted : IslandAlertType.ChargingStopped,
             Title = isCompleted
                 ? loc["OmniGlance_Alert_ChargingCompletedTitle"]
                 : loc["OmniGlance_Alert_ChargingStoppedTitle"],
