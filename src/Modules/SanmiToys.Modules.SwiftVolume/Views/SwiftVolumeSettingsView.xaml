@@ -220,12 +220,12 @@
                         </DockPanel>
                         <TextBlock Text="{loc:Loc SwiftVolume_EnableMicMonitoring_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="18,6,18,0" TextWrapping="Wrap"/>
                         <StackPanel x:Name="MicMonitoringOptionsPanel" Margin="18,2,18,16">
-                            <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringOutput}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,4"/>
+                            <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringOutput}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,4" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                             <ComboBox x:Name="MicMonitoringOutputCombo" HorizontalAlignment="Stretch"
                                       AutomationProperties.Name="{loc:Loc SwiftVolume_MicMonitoringOutput}" SelectionChanged="OnMicMonitoringOutputChanged"/>
-                            <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringVolume}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,4"/>
+                            <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringVolume}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,4" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                             <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" x:Name="MicMonitoringVolumeText" Margin="8,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <TextBlock DockPanel.Dock="Right" x:Name="MicMonitoringVolumeText" Margin="8,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                                 <Slider x:Name="MicMonitoringVolumeSlider" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5"
                                         AutomationProperties.Name="{loc:Loc SwiftVolume_MicMonitoringVolume}" ValueChanged="OnMicMonitoringVolumeChanged"/>
                             </DockPanel>
@@ -244,9 +244,9 @@
                         </DockPanel>
                         <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringNoiseGate_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="18,6,18,0" TextWrapping="Wrap"/>
                         <StackPanel Margin="18,2,18,16" IsEnabled="{Binding IsChecked, ElementName=EnableMicNoiseGateSwitch}">
-                            <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringNoiseGateThreshold}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,4"/>
+                            <TextBlock Text="{loc:Loc SwiftVolume_MicMonitoringNoiseGateThreshold}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,4" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                             <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" x:Name="MicNoiseGateThresholdText" Margin="8,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <TextBlock DockPanel.Dock="Right" x:Name="MicNoiseGateThresholdText" Margin="8,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                                 <Slider x:Name="MicNoiseGateThresholdSlider" Minimum="-60" Maximum="-15" SmallChange="1" LargeChange="5"
                                         AutomationProperties.Name="{loc:Loc SwiftVolume_MicMonitoringNoiseGateThreshold}" ValueChanged="OnMicNoiseGateThresholdChanged"/>
                             </DockPanel>

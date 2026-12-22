@@ -35,6 +35,8 @@ public partial class OmniGlanceSettingsView : UserControl
     {
         _module = module;
         InitializeComponent();
+        OverlayPlacement.SlotSelected += OnOverlaySlotSelected;
+        NotificationPlacementDiagram.SlotSelected += OnNotificationSlotSelected;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -55,9 +57,21 @@ public partial class OmniGlanceSettingsView : UserControl
     private void UpdateNotificationSettingsVisibility()
     {
         var s = _module.Settings;
-        NotificationSettingsPanel.Visibility = ShouldShowNotificationSettings(s.EnableOverlay, s.EnableTrayIcons)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        bool available = ShouldShowNotificationSettings(s.EnableOverlay, s.EnableTrayIcons);
+        NotificationOptionsTab.IsEnabled = available;
+        if (!available && NotificationOptionsTab.IsChecked == true)
+            GeneralOptionsTab.IsChecked = true;
+
+        bool showNotifications = available && NotificationOptionsTab.IsChecked == true;
+        GeneralSettingsPanel.Visibility = showNotifications ? Visibility.Collapsed : Visibility.Visible;
+        NotificationSettingsPanel.Visibility = showNotifications ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnSettingsSectionChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        UpdateNotificationSettingsVisibility();
+        SettingsScroller.ScrollToTop();
     }
 
     private void SyncTrayUiFromSettings()
@@ -142,9 +156,8 @@ public partial class OmniGlanceSettingsView : UserControl
         CriticalThresholdText.Text = $"{s.CriticalBatteryThreshold}%";
         EnableChargingAlertSwitch.IsChecked = s.EnableChargingStateAlert;
 
-        var selectedPosition = NotificationSlotsGrid.Children.OfType<RadioButton>()
-            .FirstOrDefault(button => Equals(button.Tag, s.NotificationPositionSlot));
-        (selectedPosition ?? NotificationPositionAuto).IsChecked = true;
+        NotificationPlacementDiagram.ShowSelection(s.NotificationPositionSlot);
+        NotificationPositionAuto.IsChecked = !s.NotificationPositionSlot.HasValue;
         PulseAnimSwitch.IsChecked = s.EnablePulseAnimation;
 
         // パフォーマンス警告設定
@@ -687,39 +700,13 @@ public partial class OmniGlanceSettingsView : UserControl
             VerticalModeRadio.IsChecked = isVert;
             BoxModeRadio.IsChecked = isBox;
 
-            HorizontalSlotsGrid.Visibility = (!isVert && !isBox) ? Visibility.Visible : Visibility.Collapsed;
-            VerticalSlotsGrid.Visibility = isVert ? Visibility.Visible : Visibility.Collapsed;
-            BoxSlotsGrid.Visibility = isBox ? Visibility.Visible : Visibility.Collapsed;
-
-            if (isBox)
+            OverlayPlacement.Kind = s.Orientation switch
             {
-                SlotB_StartStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartStart);
-                SlotB_CenterStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.CenterStart);
-                SlotB_EndStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndStart);
-                SlotB_StartCenter.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartCenter);
-                SlotB_EndCenter.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndCenter);
-                SlotB_StartEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartEnd);
-                SlotB_CenterEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.CenterEnd);
-                SlotB_EndEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndEnd);
-            }
-            else if (isVert)
-            {
-                SlotV_StartStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartStart);
-                SlotV_StartCenter.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartCenter);
-                SlotV_StartEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartEnd);
-                SlotV_EndStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndStart);
-                SlotV_EndCenter.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndCenter);
-                SlotV_EndEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndEnd);
-            }
-            else
-            {
-                SlotH_StartStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartStart);
-                SlotH_CenterStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.CenterStart);
-                SlotH_EndStart.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndStart);
-                SlotH_StartEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.StartEnd);
-                SlotH_CenterEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.CenterEnd);
-                SlotH_EndEnd.IsChecked = (!s.IsCustomPosition && s.PositionSlot == IslandPositionSlot.EndEnd);
-            }
+                IslandOrientation.Vertical => PlacementDiagramKind.Vertical,
+                IslandOrientation.Box => PlacementDiagramKind.Box,
+                _ => PlacementDiagramKind.Horizontal
+            };
+            OverlayPlacement.ShowSelection(s.IsCustomPosition ? null : s.PositionSlot);
         }
         finally
         {
@@ -769,26 +756,10 @@ public partial class OmniGlanceSettingsView : UserControl
         Save();
     }
 
-    private void OnSlotCheckboxClicked(object sender, RoutedEventArgs e)
+    private void OnOverlaySlotSelected(IslandPositionSlot slot)
     {
         if (_isInitializing || _isUpdatingUi) return;
-
-        if (sender == SlotH_StartStart || sender == SlotV_StartStart || sender == SlotB_StartStart)
-            _module.Settings.PositionSlot = IslandPositionSlot.StartStart;
-        else if (sender == SlotH_CenterStart || sender == SlotB_CenterStart)
-            _module.Settings.PositionSlot = IslandPositionSlot.CenterStart;
-        else if (sender == SlotH_EndStart || sender == SlotV_EndStart || sender == SlotB_EndStart)
-            _module.Settings.PositionSlot = IslandPositionSlot.EndStart;
-        else if (sender == SlotH_StartEnd || sender == SlotV_StartEnd || sender == SlotB_StartEnd)
-            _module.Settings.PositionSlot = IslandPositionSlot.StartEnd;
-        else if (sender == SlotH_CenterEnd || sender == SlotB_CenterEnd)
-            _module.Settings.PositionSlot = IslandPositionSlot.CenterEnd;
-        else if (sender == SlotH_EndEnd || sender == SlotV_EndEnd || sender == SlotB_EndEnd)
-            _module.Settings.PositionSlot = IslandPositionSlot.EndEnd;
-        else if (sender == SlotV_StartCenter || sender == SlotB_StartCenter)
-            _module.Settings.PositionSlot = IslandPositionSlot.StartCenter;
-        else if (sender == SlotV_EndCenter || sender == SlotB_EndCenter)
-            _module.Settings.PositionSlot = IslandPositionSlot.EndCenter;
+        _module.Settings.PositionSlot = slot;
 
         _module.Settings.IsCustomPosition = false;
         _module.Settings.CustomLeft = -1;
@@ -966,10 +937,18 @@ public partial class OmniGlanceSettingsView : UserControl
         Save();
     }
 
-    private void OnNotificationPositionChanged(object sender, RoutedEventArgs e)
+    private void OnNotificationPositionAutoClicked(object sender, RoutedEventArgs e)
+        => SetNotificationPosition(null);
+
+    private void OnNotificationSlotSelected(IslandPositionSlot slot)
+        => SetNotificationPosition(slot);
+
+    private void SetNotificationPosition(IslandPositionSlot? slot)
     {
-        if (_isInitializing || e.OriginalSource is not RadioButton choice) return;
-        _module.Settings.NotificationPositionSlot = (IslandPositionSlot?)choice.Tag;
+        if (_isInitializing || _module.Settings.NotificationPositionSlot == slot) return;
+        _module.Settings.NotificationPositionSlot = slot;
+        NotificationPlacementDiagram.ShowSelection(slot);
+        NotificationPositionAuto.IsChecked = !slot.HasValue;
         Save();
     }
 
@@ -1190,7 +1169,7 @@ public partial class OmniGlanceSettingsView : UserControl
 
         GoogleLoginBtn.IsEnabled = false;
         GoogleLoginResultText.Text = "ブラウザを開いて認証を待機しています...";
-        GoogleLoginResultText.Foreground = (Brush)FindResource("AccentTextFillColorPrimaryBrush") ?? Brushes.DodgerBlue;
+        GoogleLoginResultText.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
         GoogleLoginResultText.Visibility = Visibility.Visible;
 
         if (_module.CalendarService != null)
@@ -1202,7 +1181,7 @@ public partial class OmniGlanceSettingsView : UserControl
             if (success)
             {
                 GoogleLoginResultText.Text = msg;
-                GoogleLoginResultText.Foreground = Brushes.ForestGreen;
+                GoogleLoginResultText.SetResourceReference(TextBlock.ForegroundProperty, "SystemFillColorSuccessBrush");
                 UpdateGoogleAccountUi();
                 await _module.SyncCalendarAsync();
                 UpdateCalendarStatus();
@@ -1210,7 +1189,7 @@ public partial class OmniGlanceSettingsView : UserControl
             else
             {
                 GoogleLoginResultText.Text = $"ログイン失敗: {msg}";
-                GoogleLoginResultText.Foreground = Brushes.Tomato;
+                GoogleLoginResultText.SetResourceReference(TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
             }
         }
 
@@ -1222,7 +1201,7 @@ public partial class OmniGlanceSettingsView : UserControl
         _module.CalendarService?.GoogleAuth.SignOut();
         UpdateGoogleAccountUi();
         GoogleLoginResultText.Text = "ログアウトしました。";
-        GoogleLoginResultText.Foreground = Brushes.Gray;
+        GoogleLoginResultText.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         GoogleLoginResultText.Visibility = Visibility.Visible;
         _ = _module.SyncCalendarAsync();
         UpdateCalendarStatus();
@@ -1235,14 +1214,14 @@ public partial class OmniGlanceSettingsView : UserControl
         if (isSignedIn)
         {
             GoogleAccountStatusText.Text = string.Format(LocalizationService.Instance["OmniGlance_Status_Connected"], s.GoogleAccountEmail);
-            GoogleAccountStatusText.Foreground = Brushes.DodgerBlue;
+            GoogleAccountStatusText.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
             GoogleLoginBtn.Visibility = Visibility.Collapsed;
             GoogleLogoutBtn.Visibility = Visibility.Visible;
         }
         else
         {
             GoogleAccountStatusText.Text = LocalizationService.Instance["OmniGlance_Status_NotLinked"];
-            GoogleAccountStatusText.Foreground = (Brush)FindResource("TextFillColorSecondaryBrush") ?? Brushes.Gray;
+            GoogleAccountStatusText.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
             GoogleLoginBtn.Visibility = Visibility.Visible;
             GoogleLogoutBtn.Visibility = Visibility.Collapsed;
         }
@@ -1273,12 +1252,12 @@ public partial class OmniGlanceSettingsView : UserControl
         if (!string.IsNullOrWhiteSpace(s.ICloudAppleId) && !string.IsNullOrWhiteSpace(s.ICloudAppSpecificPasswordEncrypted))
         {
             ICloudAccountStatusText.Text = string.Format(LocalizationService.Instance["OmniGlance_Status_Connected"], s.ICloudAppleId);
-            ICloudAccountStatusText.Foreground = Brushes.ForestGreen;
+            ICloudAccountStatusText.SetResourceReference(TextBlock.ForegroundProperty, "SystemFillColorSuccessBrush");
         }
         else
         {
             ICloudAccountStatusText.Text = LocalizationService.Instance["OmniGlance_Status_NotLinked"];
-            ICloudAccountStatusText.Foreground = (Brush)FindResource("TextFillColorSecondaryBrush") ?? Brushes.Gray;
+            ICloudAccountStatusText.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         }
     }
 
@@ -1290,14 +1269,14 @@ public partial class OmniGlanceSettingsView : UserControl
         if (string.IsNullOrWhiteSpace(appleId) || string.IsNullOrWhiteSpace(appPw))
         {
             ICloudTestResultText.Text = "エラー: Apple ID と App用パスワードを入力してください。";
-            ICloudTestResultText.Foreground = Brushes.Tomato;
+            ICloudTestResultText.SetResourceReference(TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
             ICloudTestResultText.Visibility = Visibility.Visible;
             return;
         }
 
         ICloudTestBtn.IsEnabled = false;
         ICloudTestResultText.Text = "iCloud CalDAV サーバーに接続中...";
-        ICloudTestResultText.Foreground = (Brush)FindResource("AccentTextFillColorPrimaryBrush") ?? Brushes.DodgerBlue;
+        ICloudTestResultText.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
         ICloudTestResultText.Visibility = Visibility.Visible;
 
         using var client = new ICloudCalDavClient(appleId, appPw);
@@ -1318,7 +1297,7 @@ public partial class OmniGlanceSettingsView : UserControl
             }
 
             ICloudTestResultText.Text = $"接続成功: {calendars.Count}件のカレンダーを検出 ({calSummary})";
-            ICloudTestResultText.Foreground = Brushes.ForestGreen;
+            ICloudTestResultText.SetResourceReference(TextBlock.ForegroundProperty, "SystemFillColorSuccessBrush");
             UpdateICloudAccountUi();
 
             await _module.SyncCalendarAsync();
@@ -1327,7 +1306,7 @@ public partial class OmniGlanceSettingsView : UserControl
         else
         {
             ICloudTestResultText.Text = $"接続失敗: {msg}";
-            ICloudTestResultText.Foreground = Brushes.Tomato;
+            ICloudTestResultText.SetResourceReference(TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
         }
 
         ICloudTestBtn.IsEnabled = true;

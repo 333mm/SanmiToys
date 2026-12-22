@@ -6,6 +6,7 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:loc="clr-namespace:SanmiToys.Core.Markup;assembly=SanmiToys.Core"
              xmlns:models="clr-namespace:SanmiToys.Modules.OmniGlance.Models"
+             xmlns:local="clr-namespace:SanmiToys.Modules.OmniGlance.Views"
              mc:Ignorable="d" 
              d:DesignHeight="1300" d:DesignWidth="800">
     <UserControl.Resources>
@@ -14,116 +15,9 @@
             F1 M 6,1 C 3.24,1 1,3.24 1,6 L 1,10 C 1,12.76 3.24,15 6,15 C 8.76,15 11,12.76 11,10 L 11,6 C 11,3.24 8.76,1 6,1 Z M 6,2.2 C 8.1,2.2 9.8,3.9 9.8,6 L 9.8,10 C 9.8,12.1 8.1,13.8 6,13.8 C 3.9,13.8 2.2,12.1 2.2,10 L 2.2,6 C 2.2,3.9 3.9,2.2 6,2.2 Z M 5.4,3.5 C 5.4,3.17 5.67,2.9 6,2.9 C 6.33,2.9 6.6,3.17 6.6,3.5 L 6.6,5.8 C 6.6,6.13 6.33,6.4 6,6.4 C 5.67,6.4 5.4,6.13 5.4,5.8 Z
         </Geometry>
 
-        <!-- モニター配置画面の右側用チェックボックス -->
-        <Style x:Key="RightAlignedCheckBoxStyle" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <Grid Background="Transparent"
-                              Margin="{TemplateBinding Padding}"
-                              HorizontalAlignment="{TemplateBinding HorizontalAlignment}"
-                              VerticalAlignment="{TemplateBinding VerticalAlignment}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-
-                            <ContentPresenter x:Name="ContentPresenter"
-                                              Grid.Column="0"
-                                              RecognizesAccessKey="True"
-                                              Content="{TemplateBinding Content}"
-                                              ContentTemplate="{TemplateBinding ContentTemplate}"
-                                              ContentStringFormat="{TemplateBinding ContentStringFormat}"
-                                              Margin="0,0,8,0"
-                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
-
-                            <Border x:Name="ControlBorderIconPresenter"
-                                    Grid.Column="1"
-                                    CornerRadius="{TemplateBinding Border.CornerRadius}"
-                                    Background="{TemplateBinding Background}"
-                                    Width="{DynamicResource CheckBoxHeight}"
-                                    Height="{DynamicResource CheckBoxWidth}"
-                                    HorizontalAlignment="Right"
-                                    VerticalAlignment="Center">
-                                <Border x:Name="StrokeBorder"
-                                        BorderThickness="{TemplateBinding BorderThickness}"
-                                        CornerRadius="{TemplateBinding Border.CornerRadius}"
-                                        BorderBrush="{TemplateBinding BorderBrush}">
-                                    <ui:SymbolIcon x:Name="ControlIcon"
-                                                   Symbol="Checkmark48"
-                                                   FontSize="{DynamicResource CheckBoxIconSize}"
-                                                   FontWeight="Bold"
-                                                   Foreground="{DynamicResource CheckBoxCheckGlyphForeground}"
-                                                   HorizontalAlignment="Center"
-                                                   VerticalAlignment="Center"
-                                                   Visibility="Collapsed"/>
-                                </Border>
-                            </Border>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="ContentControl.Content" Value="{x:Null}">
-                                <Setter TargetName="ContentPresenter" Property="Margin" Value="0"/>
-                            </Trigger>
-                            <Trigger Property="ToggleButton.IsChecked" Value="True">
-                                <Setter TargetName="ControlIcon" Property="Visibility" Value="Visible"/>
-                                <Setter TargetName="ControlBorderIconPresenter" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillChecked}"/>
-                                <Setter TargetName="StrokeBorder" Property="BorderBrush" Value="{DynamicResource CheckBoxCheckBorderBrush}"/>
-                            </Trigger>
-                            <Trigger Property="ToggleButton.IsChecked" Value="{x:Null}">
-                                <Setter TargetName="ControlIcon" Property="Symbol" Value="{x:Static ui:SymbolRegular.Subtract16}"/>
-                                <Setter TargetName="ControlIcon" Property="Visibility" Value="Visible"/>
-                                <Setter TargetName="ControlBorderIconPresenter" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillChecked}"/>
-                                <Setter TargetName="StrokeBorder" Property="BorderBrush" Value="{DynamicResource CheckBoxCheckBorderBrush}"/>
-                            </Trigger>
-                            <MultiTrigger>
-                                <MultiTrigger.Conditions>
-                                    <Condition Property="IsMouseOver" Value="True"/>
-                                    <Condition Property="IsPressed" Value="False"/>
-                                    <Condition Property="IsChecked" Value="False"/>
-                                </MultiTrigger.Conditions>
-                                <Setter TargetName="StrokeBorder" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillUncheckedPointerOver}"/>
-                            </MultiTrigger>
-                            <MultiTrigger>
-                                <MultiTrigger.Conditions>
-                                    <Condition Property="IsMouseOver" Value="True"/>
-                                    <Condition Property="IsPressed" Value="True"/>
-                                    <Condition Property="IsChecked" Value="False"/>
-                                </MultiTrigger.Conditions>
-                                <Setter TargetName="StrokeBorder" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillUncheckedPressed}"/>
-                            </MultiTrigger>
-                            <MultiTrigger>
-                                <MultiTrigger.Conditions>
-                                    <Condition Property="IsMouseOver" Value="True"/>
-                                    <Condition Property="IsPressed" Value="False"/>
-                                    <Condition Property="IsChecked" Value="True"/>
-                                </MultiTrigger.Conditions>
-                                <Setter TargetName="ControlBorderIconPresenter" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillCheckedPointerOver}"/>
-                                <Setter TargetName="StrokeBorder" Property="BorderBrush" Value="{DynamicResource CheckBoxCheckBorderBrush}"/>
-                            </MultiTrigger>
-                            <MultiTrigger>
-                                <MultiTrigger.Conditions>
-                                    <Condition Property="IsMouseOver" Value="True"/>
-                                    <Condition Property="IsPressed" Value="True"/>
-                                    <Condition Property="IsChecked" Value="True"/>
-                                </MultiTrigger.Conditions>
-                                <Setter TargetName="ControlBorderIconPresenter" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillCheckedPressed}"/>
-                                <Setter TargetName="StrokeBorder" Property="BorderBrush" Value="{DynamicResource CheckBoxCheckBorderBrush}"/>
-                            </MultiTrigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="ControlBorderIconPresenter" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillUncheckedDisabled}"/>
-                                <Setter TargetName="StrokeBorder" Property="BorderBrush" Value="{DynamicResource CheckBoxCheckBackgroundStrokeUncheckedDisabled}"/>
-                                <Setter TargetName="ControlIcon" Property="Foreground" Value="{DynamicResource CheckBoxForegroundUncheckedDisabled}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </UserControl.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,18,24,28">
+    <ScrollViewer x:Name="SettingsScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,18,24,28">
         <StackPanel Style="{DynamicResource SettingsPageContent}">
 
 <Border Style="{DynamicResource SettingsHero}">
@@ -150,6 +44,16 @@
                 </Grid>
             </Border>
 
+            <Border Style="{DynamicResource SettingsSegmentTrack}" Margin="0,0,0,16">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="GeneralOptionsTab" IsChecked="True" GroupName="OmniGlanceSettingsSection"
+                                 Content="{loc:Loc Common_Settings}" Style="{DynamicResource SettingsSegmentButton}" Checked="OnSettingsSectionChanged"/>
+                    <RadioButton x:Name="NotificationOptionsTab" GroupName="OmniGlanceSettingsSection"
+                                 Content="{loc:Loc OmniGlance_AlertSettings_Title}" Style="{DynamicResource SettingsSegmentButton}" Checked="OnSettingsSectionChanged"/>
+                </StackPanel>
+            </Border>
+
+            <StackPanel x:Name="GeneralSettingsPanel">
             <!-- ハードウェア温度センサー精度 & 管理者権限自動起動バナー -->
             <Border x:Name="AdminSensorBanner"
                     Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
@@ -275,11 +179,13 @@
                             <TextBlock Text="{loc:Loc OmniGlance_DisplayMode}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                             <TextBlock Text="{loc:Loc OmniGlance_DisplayMode_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <RadioButton x:Name="HorizontalModeRadio" Content="{loc:Loc OmniGlance_Mode_Horizontal}" GroupName="IslandOrientationGroup" Margin="0,0,16,0" Checked="OnOrientationChanged"/>
-                            <RadioButton x:Name="VerticalModeRadio" Content="{loc:Loc OmniGlance_Mode_Vertical}" GroupName="IslandOrientationGroup" Margin="0,0,16,0" Checked="OnOrientationChanged"/>
-                            <RadioButton x:Name="BoxModeRadio" Content="{loc:Loc OmniGlance_Mode_Box}" GroupName="IslandOrientationGroup" Checked="OnOrientationChanged"/>
-                        </StackPanel>
+                        <Border Grid.Column="1" Style="{DynamicResource SettingsSegmentTrack}">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{DynamicResource SettingsSegmentButton}" x:Name="HorizontalModeRadio" Content="{loc:Loc OmniGlance_Mode_Horizontal}" GroupName="IslandOrientationGroup" Checked="OnOrientationChanged"/>
+                                <RadioButton Style="{DynamicResource SettingsSegmentButton}" x:Name="VerticalModeRadio" Content="{loc:Loc OmniGlance_Mode_Vertical}" GroupName="IslandOrientationGroup" Checked="OnOrientationChanged"/>
+                                <RadioButton Style="{DynamicResource SettingsSegmentButton}" x:Name="BoxModeRadio" Content="{loc:Loc OmniGlance_Mode_Box}" GroupName="IslandOrientationGroup" Checked="OnOrientationChanged"/>
+                            </StackPanel>
+                        </Border>
                     </Grid>
 
                     <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
@@ -294,10 +200,12 @@
                             <TextBlock Text="{loc:Loc OmniGlance_ColorMode}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                             <TextBlock Text="{loc:Loc OmniGlance_ColorMode_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <RadioButton x:Name="ColorModeRadio" Content="{loc:Loc OmniGlance_Color_Accent}" GroupName="IslandColorModeGroup" Margin="0,0,16,0" Checked="OnColorModeChanged"/>
-                            <RadioButton x:Name="MonochromeModeRadio" Content="{loc:Loc OmniGlance_Color_Monochrome}" GroupName="IslandColorModeGroup" Checked="OnColorModeChanged"/>
-                        </StackPanel>
+                        <Border Grid.Column="1" Style="{DynamicResource SettingsSegmentTrack}">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{DynamicResource SettingsSegmentButton}" x:Name="ColorModeRadio" Content="{loc:Loc OmniGlance_Color_Accent}" GroupName="IslandColorModeGroup" Checked="OnColorModeChanged"/>
+                                <RadioButton Style="{DynamicResource SettingsSegmentButton}" x:Name="MonochromeModeRadio" Content="{loc:Loc OmniGlance_Color_Monochrome}" GroupName="IslandColorModeGroup" Checked="OnColorModeChanged"/>
+                            </StackPanel>
+                        </Border>
                     </Grid>
 
                     <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
@@ -383,91 +291,13 @@
 
                     <!-- 表示位置 -->
                     <Grid Margin="18,14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <StackPanel>
                             <TextBlock Text="{loc:Loc OmniGlance_Position}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                             <TextBlock Text="{loc:Loc OmniGlance_Position_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <Border Width="250" Height="126"
-                                    Background="#111214"
-                                    BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                                    BorderThickness="1.5"
-                                    CornerRadius="8"
-                                    Padding="10,8">
-                                <Grid>
-                                    <!-- 横モード用配置 -->
-                                    <Grid x:Name="HorizontalSlotsGrid" Visibility="Visible">
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="*"/>
-                                            <RowDefinition Height="*"/>
-                                        </Grid.RowDefinitions>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <CheckBox Grid.Row="0" Grid.Column="0" x:Name="SlotH_StartStart" Content="{loc:Loc OmniGlance_Slot_TopLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,2,0,0" Click="OnSlotCheckboxClicked"/>
-                                        <CheckBox Grid.Row="0" Grid.Column="1" x:Name="SlotH_CenterStart" Content="{loc:Loc OmniGlance_Slot_TopCenter}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0" Click="OnSlotCheckboxClicked"/>
-                                        <CheckBox Grid.Row="0" Grid.Column="2" x:Name="SlotH_EndStart" Content="{loc:Loc OmniGlance_Slot_TopRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0" Click="OnSlotCheckboxClicked"/>
-                                        <CheckBox Grid.Row="1" Grid.Column="0" x:Name="SlotH_StartEnd" Content="{loc:Loc OmniGlance_Slot_BottomLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="2,0,0,2" Click="OnSlotCheckboxClicked"/>
-                                        <CheckBox Grid.Row="1" Grid.Column="1" x:Name="SlotH_CenterEnd" Content="{loc:Loc OmniGlance_Slot_BottomCenter}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,2" Click="OnSlotCheckboxClicked"/>
-                                        <CheckBox Grid.Row="1" Grid.Column="2" x:Name="SlotH_EndEnd" Content="{loc:Loc OmniGlance_Slot_BottomRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,2" Click="OnSlotCheckboxClicked"/>
-                                    </Grid>
-
-                                    <!-- 縦モード用配置 -->
-                                    <Grid x:Name="VerticalSlotsGrid" Visibility="Collapsed">
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="*"/>
-                                            <RowDefinition Height="*"/>
-                                            <RowDefinition Height="*"/>
-                                        </Grid.RowDefinitions>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <CheckBox Grid.Row="0" Grid.Column="0" x:Name="SlotV_StartStart" Content="{loc:Loc OmniGlance_Slot_TopLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,2,0,0" Click="OnSlotCheckboxClicked"/>
-                                        <CheckBox Grid.Row="1" Grid.Column="0" x:Name="SlotV_StartCenter" Content="{loc:Loc OmniGlance_Slot_Left}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0" Click="OnSlotCheckboxClicked"/>
-                                        <CheckBox Grid.Row="2" Grid.Column="0" x:Name="SlotV_StartEnd" Content="{loc:Loc OmniGlance_Slot_BottomLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="2,0,0,2" Click="OnSlotCheckboxClicked"/>
-                                        <CheckBox Grid.Row="0" Grid.Column="1" x:Name="SlotV_EndStart" Content="{loc:Loc OmniGlance_Slot_TopRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0" Click="OnSlotCheckboxClicked"/>
-                                        <CheckBox Grid.Row="1" Grid.Column="1" x:Name="SlotV_EndCenter" Content="{loc:Loc OmniGlance_Slot_Right}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0" Click="OnSlotCheckboxClicked"/>
-                                        <CheckBox Grid.Row="2" Grid.Column="1" x:Name="SlotV_EndEnd" Content="{loc:Loc OmniGlance_Slot_BottomRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,2" Click="OnSlotCheckboxClicked"/>
-                                    </Grid>
-
-                                    <!-- ボックスモード用配置 -->
-                                    <Grid x:Name="BoxSlotsGrid" Visibility="Collapsed">
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="*"/>
-                                            <RowDefinition Height="*"/>
-                                            <RowDefinition Height="*"/>
-                                        </Grid.RowDefinitions>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <CheckBox Grid.Row="0" Grid.Column="0" x:Name="SlotB_StartStart" Content="{loc:Loc OmniGlance_Slot_TopLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,2,0,0" Click="OnSlotCheckboxClicked"/>
-                                        <CheckBox Grid.Row="0" Grid.Column="1" x:Name="SlotB_CenterStart" Content="{loc:Loc OmniGlance_Slot_TopCenter}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0" Click="OnSlotCheckboxClicked"/>
-                                        <CheckBox Grid.Row="0" Grid.Column="2" x:Name="SlotB_EndStart" Content="{loc:Loc OmniGlance_Slot_TopRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0" Click="OnSlotCheckboxClicked"/>
-
-                                        <CheckBox Grid.Row="1" Grid.Column="0" x:Name="SlotB_StartCenter" Content="{loc:Loc OmniGlance_Slot_Left}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0" Click="OnSlotCheckboxClicked"/>
-                                        <CheckBox Grid.Row="1" Grid.Column="2" x:Name="SlotB_EndCenter" Content="{loc:Loc OmniGlance_Slot_Right}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0" Click="OnSlotCheckboxClicked"/>
-
-                                        <CheckBox Grid.Row="2" Grid.Column="0" x:Name="SlotB_StartEnd" Content="{loc:Loc OmniGlance_Slot_BottomLeft}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="2,0,0,2" Click="OnSlotCheckboxClicked"/>
-                                        <CheckBox Grid.Row="2" Grid.Column="1" x:Name="SlotB_CenterEnd" Content="{loc:Loc OmniGlance_Slot_BottomCenter}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,2" Click="OnSlotCheckboxClicked"/>
-                                        <CheckBox Grid.Row="2" Grid.Column="2" x:Name="SlotB_EndEnd" Content="{loc:Loc OmniGlance_Slot_BottomRight}" FontSize="11" Style="{StaticResource RightAlignedCheckBoxStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,2" Click="OnSlotCheckboxClicked"/>
-                                    </Grid>
-                                </Grid>
-                            </Border>
-                            <StackPanel HorizontalAlignment="Center">
-                                <Border Width="18" Height="6" Background="#26282E" HorizontalAlignment="Center"/>
-                                <Border Width="64" Height="4" Background="#34363F" CornerRadius="2" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </StackPanel>
                     </Grid>
+                    <local:PlacementDiagram x:Name="OverlayPlacement" HorizontalAlignment="Stretch" Margin="18,0,18,14"
+                                            AutomationProperties.Name="{loc:Loc OmniGlance_Position}"/>
 
                     <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
 
@@ -798,7 +628,7 @@
                                                     <TextBlock Text="{loc:Loc OmniGlance_Battery_Charging}"
                                                                FontSize="9"
                                                                FontWeight="Bold"
-                                                               Foreground="#52C41A"
+                                                               Foreground="{DynamicResource SystemFillColorSuccessBrush}"
                                                                VerticalAlignment="Center"/>
                                                 </Border>
                                                 <TextBlock Text="{Binding BatteryText}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
@@ -837,7 +667,7 @@
                            Click="OnCalendarSyncNowClicked">
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Symbol="ArrowClockwise24" FontSize="14" Margin="0,0,6,0"/>
-                        <TextBlock Text="{loc:Loc OmniGlance_CalendarSyncNow}" FontSize="12"/>
+                        <TextBlock Text="{loc:Loc OmniGlance_CalendarSyncNow}" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}"/>
                     </StackPanel>
                 </ui:Button>
             </Grid>
@@ -870,7 +700,7 @@
                                    Margin="0,0,8,0">
                             <StackPanel Orientation="Horizontal">
                                 <ui:SymbolIcon Symbol="PersonAccounts24" FontSize="16" Margin="0,0,8,0"/>
-                                <TextBlock Text="{loc:Loc OmniGlance_GoogleLoginBtn}" FontWeight="SemiBold"/>
+                                <TextBlock Text="{loc:Loc OmniGlance_GoogleLoginBtn}" FontWeight="SemiBold" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}"/>
                             </StackPanel>
                         </ui:Button>
 
@@ -881,12 +711,12 @@
                                    Visibility="Collapsed">
                             <StackPanel Orientation="Horizontal">
                                 <ui:SymbolIcon Symbol="SignOut24" FontSize="14" Margin="0,0,6,0"/>
-                                <TextBlock Text="{loc:Loc OmniGlance_GoogleLogoutBtn}"/>
+                                <TextBlock Text="{loc:Loc OmniGlance_GoogleLogoutBtn}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}"/>
                             </StackPanel>
                         </ui:Button>
                     </StackPanel>
 
-                    <TextBlock x:Name="GoogleLoginResultText" Text="" FontSize="11" Margin="0,0,0,8" Visibility="Collapsed"/>
+                    <TextBlock x:Name="GoogleLoginResultText" Text="" FontSize="11" Margin="0,0,0,8" Visibility="Collapsed" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
 
                     <Expander Header="{loc:Loc OmniGlance_GoogleOAuth_Advanced}" Margin="0,0,0,4" FontSize="11">
                         <StackPanel Margin="0,8,0,0">
@@ -966,7 +796,7 @@
                                    VerticalAlignment="Bottom">
                             <StackPanel Orientation="Horizontal">
                                 <ui:SymbolIcon Symbol="CheckmarkCircle24" FontSize="14" Margin="0,0,6,0"/>
-                                <TextBlock Text="{loc:Loc OmniGlance_ICloudTestBtn}"/>
+                                <TextBlock Text="{loc:Loc OmniGlance_ICloudTestBtn}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}"/>
                             </StackPanel>
                         </ui:Button>
                         <ui:Button Grid.Column="4"
@@ -976,12 +806,12 @@
                                    ToolTip="{loc:Loc OmniGlance_ICloudManage_Tooltip}">
                             <StackPanel Orientation="Horizontal">
                                 <ui:SymbolIcon Symbol="Open24" FontSize="12" Margin="0,0,4,0"/>
-                                <TextBlock Text="{loc:Loc OmniGlance_ICloudManageBtn}" FontSize="11"/>
+                                <TextBlock Text="{loc:Loc OmniGlance_ICloudManageBtn}" FontSize="11" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}"/>
                             </StackPanel>
                         </ui:Button>
                     </Grid>
 
-                    <TextBlock x:Name="ICloudTestResultText" Text="" FontSize="11" Foreground="#52C41A" Margin="0,0,0,4" Visibility="Collapsed"/>
+                    <TextBlock x:Name="ICloudTestResultText" Text="" FontSize="11" Foreground="{DynamicResource SystemFillColorSuccessBrush}" Margin="0,0,0,4" Visibility="Collapsed"/>
                     <TextBlock Text="{loc:Loc OmniGlance_ICloudNotice}" FontSize="10" Foreground="{DynamicResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </ui:CardExpander>
@@ -1007,7 +837,7 @@
                                    VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
                                 <ui:SymbolIcon Symbol="Add24" FontSize="14" Margin="0,0,6,0"/>
-                                <TextBlock Text="{loc:Loc OmniGlance_AddSubscriptionBtn}" FontSize="12"/>
+                                <TextBlock Text="{loc:Loc OmniGlance_AddSubscriptionBtn}" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}"/>
                             </StackPanel>
                         </ui:Button>
                     </Grid>
@@ -1096,14 +926,16 @@
                     Margin="0,0,0,22">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="{loc:Loc OmniGlance_CalendarStatus}" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="CalendarStatusText" Text="{loc:Loc Common_NotSet}" FontSize="11.5" FontWeight="SemiBold" Foreground="#4CC2FF" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="CalendarStatusText" Text="{loc:Loc Common_NotSet}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
             </Border>
 
             </StackPanel>
 
-            <!-- アラート・通知設定 & テスト（タスクトレイモードまたはオーバーレイモードいずれかが ON のときに表示） -->
-            <StackPanel x:Name="NotificationSettingsPanel">
+            </StackPanel>
+
+            <!-- アラート・通知設定 & テスト -->
+            <StackPanel x:Name="NotificationSettingsPanel" Visibility="Collapsed">
 
             <!-- Section 5: 通知設定 -->
             <Border Style="{DynamicResource SettingsCard}">
@@ -1114,65 +946,14 @@
                         </Border>
                         <TextBlock Text="{loc:Loc OmniGlance_AlertSettings_Title}" Style="{DynamicResource SettingsHeadingText}"/>
                     </DockPanel>
-                    <StackPanel Margin="18,14" RadioButton.Checked="OnNotificationPositionChanged">
-                        <StackPanel>
-                            <TextBlock Text="{loc:Loc OmniGlance_NotificationPosition}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" TextWrapping="Wrap"/>
-                            <TextBlock Text="{loc:Loc OmniGlance_NotificationPosition_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                            <RadioButton x:Name="NotificationPositionAuto" GroupName="NotificationPosition" Margin="0,6,0,0"
-                                         Content="{loc:Loc OmniGlance_NotificationPosition_Auto}"/>
-                        </StackPanel>
-                        <StackPanel MaxWidth="440" Margin="0,10,0,0">
-                            <Border MinHeight="126" Background="#111214" BorderBrush="{DynamicResource ControlElevationBorderBrush}"
-                                    BorderThickness="1.5" CornerRadius="8" Padding="8,6">
-                                <Grid x:Name="NotificationSlotsGrid">
-                                    <Grid.Resources>
-                                        <Style TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}">
-                                            <Setter Property="GroupName" Value="NotificationPosition"/>
-                                            <Setter Property="FontSize" Value="11"/>
-                                            <Setter Property="Foreground" Value="White"/>
-                                            <Setter Property="Padding" Value="4,0,0,0"/>
-                                            <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
-                                            <Setter Property="ContentTemplate">
-                                                <Setter.Value>
-                                                    <DataTemplate>
-                                                        <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
-                                                    </DataTemplate>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </Style>
-                                    </Grid.Resources>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition/>
-                                        <RowDefinition/>
-                                        <RowDefinition/>
-                                    </Grid.RowDefinitions>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition/>
-                                        <ColumnDefinition/>
-                                        <ColumnDefinition/>
-                                    </Grid.ColumnDefinitions>
-                                    <RadioButton Grid.Row="0" Grid.Column="0" Tag="{x:Static models:IslandPositionSlot.StartStart}"
-                                                 Content="{loc:Loc OmniGlance_Slot_TopLeft}" HorizontalAlignment="Left"/>
-                                    <RadioButton Grid.Row="0" Grid.Column="1" Tag="{x:Static models:IslandPositionSlot.CenterStart}"
-                                                 Content="{loc:Loc OmniGlance_Slot_TopCenter}" HorizontalAlignment="Center"/>
-                                    <RadioButton Grid.Row="0" Grid.Column="2" Tag="{x:Static models:IslandPositionSlot.EndStart}"
-                                                 Content="{loc:Loc OmniGlance_Slot_TopRight}" HorizontalAlignment="Left"/>
-                                    <RadioButton Grid.Row="1" Grid.Column="0" Tag="{x:Static models:IslandPositionSlot.StartCenter}"
-                                                 Content="{loc:Loc OmniGlance_Slot_Left}" HorizontalAlignment="Left"/>
-                                    <ui:SymbolIcon Grid.Row="1" Grid.Column="1" Symbol="Alert24" FontSize="18" Foreground="#8792A5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    <RadioButton Grid.Row="1" Grid.Column="2" Tag="{x:Static models:IslandPositionSlot.EndCenter}"
-                                                 Content="{loc:Loc OmniGlance_Slot_Right}" HorizontalAlignment="Left"/>
-                                    <RadioButton Grid.Row="2" Grid.Column="0" Tag="{x:Static models:IslandPositionSlot.StartEnd}"
-                                                 Content="{loc:Loc OmniGlance_Slot_BottomLeft}" HorizontalAlignment="Left"/>
-                                    <RadioButton Grid.Row="2" Grid.Column="1" Tag="{x:Static models:IslandPositionSlot.CenterEnd}"
-                                                 Content="{loc:Loc OmniGlance_Slot_BottomCenter}" HorizontalAlignment="Center"/>
-                                    <RadioButton Grid.Row="2" Grid.Column="2" Tag="{x:Static models:IslandPositionSlot.EndEnd}"
-                                                 Content="{loc:Loc OmniGlance_Slot_BottomRight}" HorizontalAlignment="Left"/>
-                                </Grid>
-                            </Border>
-                            <Border Width="18" Height="6" Background="#26282E"/>
-                            <Border Width="64" Height="4" Background="#34363F" CornerRadius="2"/>
-                        </StackPanel>
+                    <StackPanel Margin="18,14">
+                        <TextBlock Text="{loc:Loc OmniGlance_NotificationPosition}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" TextWrapping="Wrap"/>
+                        <TextBlock Text="{loc:Loc OmniGlance_NotificationPosition_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        <local:PlacementDiagram x:Name="NotificationPlacementDiagram" Kind="Notification" HorizontalAlignment="Stretch" Margin="0,10,0,5"
+                                                AutomationProperties.Name="{loc:Loc OmniGlance_NotificationPosition}"/>
+                        <RadioButton x:Name="NotificationPositionAuto" Margin="0,3,0,0" HorizontalAlignment="Center"
+                                     Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                     Content="{loc:Loc OmniGlance_NotificationPosition_Auto}" Click="OnNotificationPositionAutoClicked"/>
                     </StackPanel>
                     <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
 
@@ -1369,25 +1150,25 @@
                             <ui:Button Margin="0,0,6,0" Appearance="Secondary" Padding="10,5" Click="OnTestBatteryAlertClicked" ToolTip="{loc:Loc OmniGlance_Test_Battery_Tooltip}">
                                 <StackPanel Orientation="Horizontal">
                                     <ui:SymbolIcon Symbol="BatteryWarning24" FontSize="13" Margin="0,0,5,0" Foreground="#FFA940"/>
-                                    <TextBlock Text="{loc:Loc OmniGlance_Test_Battery}" FontSize="12"/>
+                                    <TextBlock Text="{loc:Loc OmniGlance_Test_Battery}" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}"/>
                                 </StackPanel>
                             </ui:Button>
                             <ui:Button Margin="0,0,6,0" Appearance="Secondary" Padding="10,5" Click="OnTestCpuAlertClicked" ToolTip="{loc:Loc OmniGlance_Test_CpuTemp_Tooltip}">
                                 <StackPanel Orientation="Horizontal">
                                     <ui:SymbolIcon Symbol="DeveloperBoard20" FontSize="13" Margin="0,0,5,0" Foreground="#FF4D4F"/>
-                                    <TextBlock Text="{loc:Loc OmniGlance_Test_CpuTemp}" FontSize="12"/>
+                                    <TextBlock Text="{loc:Loc OmniGlance_Test_CpuTemp}" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}"/>
                                 </StackPanel>
                             </ui:Button>
                             <ui:Button Margin="0,0,6,0" Appearance="Secondary" Padding="10,5" Click="OnTestGpuAlertClicked" ToolTip="{loc:Loc OmniGlance_Test_GpuTemp_Tooltip}">
                                 <StackPanel Orientation="Horizontal">
                                     <ui:SymbolIcon Symbol="WindowDevTools20" FontSize="13" Margin="0,0,5,0" Foreground="#FF4D4F"/>
-                                    <TextBlock Text="{loc:Loc OmniGlance_Test_GpuTemp}" FontSize="12"/>
+                                    <TextBlock Text="{loc:Loc OmniGlance_Test_GpuTemp}" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}"/>
                                 </StackPanel>
                             </ui:Button>
                             <ui:Button Appearance="Secondary" Padding="10,5" Click="OnTestMemoryAlertClicked" ToolTip="{loc:Loc OmniGlance_Test_Memory_Tooltip}">
                                 <StackPanel Orientation="Horizontal">
                                     <ui:SymbolIcon Symbol="Ram20" FontSize="13" Margin="0,0,5,0" Foreground="#FFA940"/>
-                                    <TextBlock Text="{loc:Loc OmniGlance_Test_Memory}" FontSize="12"/>
+                                    <TextBlock Text="{loc:Loc OmniGlance_Test_Memory}" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ui:Button}}}"/>
                                 </StackPanel>
                             </ui:Button>
                         </StackPanel>

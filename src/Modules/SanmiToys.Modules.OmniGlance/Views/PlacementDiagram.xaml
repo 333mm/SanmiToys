@@ -1,0 +1,94 @@
+<UserControl x:Class="SanmiToys.Modules.OmniGlance.Views.PlacementDiagram"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SanmiToys.Modules.OmniGlance.Views"
+             xmlns:loc="clr-namespace:SanmiToys.Core.Markup;assembly=SanmiToys.Core"
+             xmlns:models="clr-namespace:SanmiToys.Modules.OmniGlance.Models"
+             MaxWidth="256">
+    <StackPanel>
+        <Border Height="144" CornerRadius="10" BorderThickness="2" Padding="5,2"
+                Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                BorderBrush="{DynamicResource ControlElevationBorderBrush}">
+            <Grid x:Name="Slots" RadioButton.Click="OnSlotClicked">
+                <Grid.Resources>
+                    <Style TargetType="RadioButton">
+                        <Setter Property="Width" Value="46"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="RadioButton">
+                                    <Grid Background="Transparent">
+                                        <Border x:Name="Shape" Width="32" Height="12" CornerRadius="6"
+                                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                                BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="1"/>
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Kind, RelativeSource={RelativeSource AncestorType=local:PlacementDiagram}}" Value="{x:Static local:PlacementDiagramKind.Vertical}">
+                                            <Setter TargetName="Shape" Property="Width" Value="12"/>
+                                            <Setter TargetName="Shape" Property="Height" Value="32"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind, RelativeSource={RelativeSource AncestorType=local:PlacementDiagram}}" Value="{x:Static local:PlacementDiagramKind.Box}">
+                                            <Setter TargetName="Shape" Property="Width" Value="25"/>
+                                            <Setter TargetName="Shape" Property="Height" Value="25"/>
+                                            <Setter TargetName="Shape" Property="CornerRadius" Value="5"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind, RelativeSource={RelativeSource AncestorType=local:PlacementDiagram}}" Value="{x:Static local:PlacementDiagramKind.Notification}">
+                                            <Setter TargetName="Shape" Property="Width" Value="34"/>
+                                            <Setter TargetName="Shape" Property="Height" Value="17"/>
+                                            <Setter TargetName="Shape" Property="CornerRadius" Value="5"/>
+                                        </DataTrigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Shape" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}"/>
+                                            <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Shape" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                            <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                            <Setter TargetName="Shape" Property="BorderThickness" Value="2"/>
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                            <Setter TargetName="Shape" Property="BorderThickness" Value="2"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Grid.Resources>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition/><RowDefinition/><RowDefinition/>
+                </Grid.RowDefinitions>
+            <RadioButton Grid.Row="0" Grid.Column="0" HorizontalAlignment="Left"
+                         Tag="{x:Static models:IslandPositionSlot.StartStart}" AutomationProperties.Name="{loc:Loc OmniGlance_Slot_TopLeft}"
+                         ToolTip="{loc:Loc OmniGlance_Slot_TopLeft}"/>
+            <RadioButton Grid.Row="0" Grid.Column="1" HorizontalAlignment="Center"
+                         Tag="{x:Static models:IslandPositionSlot.CenterStart}" AutomationProperties.Name="{loc:Loc OmniGlance_Slot_TopCenter}"
+                         ToolTip="{loc:Loc OmniGlance_Slot_TopCenter}"/>
+            <RadioButton Grid.Row="0" Grid.Column="2" HorizontalAlignment="Right"
+                         Tag="{x:Static models:IslandPositionSlot.EndStart}" AutomationProperties.Name="{loc:Loc OmniGlance_Slot_TopRight}"
+                         ToolTip="{loc:Loc OmniGlance_Slot_TopRight}"/>
+            <RadioButton Grid.Row="1" Grid.Column="0" HorizontalAlignment="Left"
+                         Tag="{x:Static models:IslandPositionSlot.StartCenter}" AutomationProperties.Name="{loc:Loc OmniGlance_Slot_Left}"
+                         ToolTip="{loc:Loc OmniGlance_Slot_Left}"/>
+            <RadioButton Grid.Row="1" Grid.Column="2" HorizontalAlignment="Right"
+                         Tag="{x:Static models:IslandPositionSlot.EndCenter}" AutomationProperties.Name="{loc:Loc OmniGlance_Slot_Right}"
+                         ToolTip="{loc:Loc OmniGlance_Slot_Right}"/>
+            <RadioButton Grid.Row="2" Grid.Column="0" HorizontalAlignment="Left"
+                         Tag="{x:Static models:IslandPositionSlot.StartEnd}" AutomationProperties.Name="{loc:Loc OmniGlance_Slot_BottomLeft}"
+                         ToolTip="{loc:Loc OmniGlance_Slot_BottomLeft}"/>
+            <RadioButton Grid.Row="2" Grid.Column="1" HorizontalAlignment="Center"
+                         Tag="{x:Static models:IslandPositionSlot.CenterEnd}" AutomationProperties.Name="{loc:Loc OmniGlance_Slot_BottomCenter}"
+                         ToolTip="{loc:Loc OmniGlance_Slot_BottomCenter}"/>
+            <RadioButton Grid.Row="2" Grid.Column="2" HorizontalAlignment="Right"
+                         Tag="{x:Static models:IslandPositionSlot.EndEnd}" AutomationProperties.Name="{loc:Loc OmniGlance_Slot_BottomRight}"
+                         ToolTip="{loc:Loc OmniGlance_Slot_BottomRight}"/>
+            </Grid>
+        </Border>
+        <Border Width="18" Height="6" Background="{DynamicResource ControlElevationBorderBrush}"/>
+        <Border Width="50" Height="4" CornerRadius="2" Background="{DynamicResource ControlElevationBorderBrush}"/>
+    </StackPanel>
+</UserControl>
