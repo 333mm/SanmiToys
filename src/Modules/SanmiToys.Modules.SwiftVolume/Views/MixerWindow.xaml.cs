@@ -818,7 +818,7 @@ public partial class MixerWindow : Window
     private double GetMixerWidth(double workAreaW) =>
         Math.Min(370 + (_isExpanded ? Math.Max(0, _outputDevices.Count - 1) * 280 : 0), Math.Max(1, workAreaW - 16));
 
-    private void CalculateDesiredDimensions(double workAreaH, double workAreaW, out double targetW, out double targetH)
+    private void CalculateDesiredDimensions(double workAreaH, double workAreaW, out double targetW, out double targetH, double scaleY = 1)
     {
         targetW = GetMixerWidth(workAreaW);
         double outerWidth = RootBorder.Padding.Left + RootBorder.Padding.Right
@@ -835,7 +835,9 @@ public partial class MixerWindow : Window
             contentHeight = Math.Max(contentHeight, ExpandedDevicesPanel.DesiredSize.Height);
         }
 
-        targetH = Math.Clamp(contentHeight + outerHeight, MinHeight,
+        // 物理ピクセルに丸める際に一覧がわずかに切れて縦スクロールバーが出るのを防ぐ。
+        double desiredHeight = Math.Ceiling((contentHeight + outerHeight) * scaleY) / scaleY;
+        targetH = Math.Clamp(desiredHeight, MinHeight,
             Math.Max(MinHeight, Math.Min(MaxHeight, workAreaH - 20)));
     }
 
@@ -846,7 +848,7 @@ public partial class MixerWindow : Window
         var (_, workArea, scaleX, scaleY, _) = SanmiToys.Core.Helpers.ScreenWorkAreaHelper
             .GetMonitorInfoAtPhysicalPoint(_openingClick.X, _openingClick.Y);
         var click = new Point(_openingClick.X / scaleX, _openingClick.Y / scaleY);
-        CalculateDesiredDimensions(workArea.Height, workArea.Width, out double width, out double height);
+        CalculateDesiredDimensions(workArea.Height, workArea.Width, out double width, out double height, scaleY);
         if (_compactOrigin == null)
         {
             var origin = WindowPlacementHelper.CalculateClickPosition(click, workArea, width, height);
@@ -1890,7 +1892,7 @@ public partial class MixerWindow : Window
             var devBorder = new Border
             {
                 Width = 270,
-                Margin = new Thickness(0, 0, 10, 0),
+                Margin = dev == nonDefaultDevices[^1] ? new Thickness(0) : new Thickness(0, 0, 10, 0),
                 Padding = new Thickness(12),
                 CornerRadius = new CornerRadius(21),
                 Background = (System.Windows.Media.Brush)FindResource("MixerTile"),
