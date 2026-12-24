@@ -16,72 +16,179 @@
         FontFamily="{loc:LocFont}">
 
     <Window.Resources>
-        <helpers:WidthConverter x:Key="WidthConverter"/>
 
-        <!-- Horizontal Slider Thumb Template (Main Volume with Inner Text Value & Accent Highlights) -->
-        <ControlTemplate x:Key="MainSliderThumbTemplate" TargetType="Thumb">
-            <Border x:Name="ThumbInner" 
-                    Width="{TemplateBinding Width}" 
-                    Height="{TemplateBinding Height}" 
-                    Background="#D0181818" CornerRadius="10" 
-                    BorderBrush="#45FFFFFF" BorderThickness="1.5">
-                <TextBlock Text="{Binding Value, RelativeSource={RelativeSource AncestorType=Slider}, StringFormat={}{0:0}}"
-                           Foreground="White" FontSize="10" FontWeight="Bold"
-                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="6" ShadowDepth="1" Opacity="0.4" Color="Black"/>
-                </Border.Effect>
-            </Border>
-            <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter TargetName="ThumbInner" Property="Background" Value="#F0202020"/>
-                    <Setter TargetName="ThumbInner" Property="BorderBrush" Value="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
-                    <Setter Property="Cursor" Value="Hand"/>
-                </Trigger>
-                <Trigger Property="IsDragging" Value="True">
-                    <Setter TargetName="ThumbInner" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
-                    <Setter TargetName="ThumbInner" Property="BorderBrush" Value="White"/>
-                    <Setter TargetName="ThumbInner" Property="Opacity" Value="0.95"/>
-                </Trigger>
-            </ControlTemplate.Triggers>
-        </ControlTemplate>
-
-        <!-- Base Slider Style (Horizontal for Main Volume with 5% Right-Click Snapping) -->
+        <Style x:Key="VolumeValue" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <Setter Property="FontSize" Value="21"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+        </Style>
+        <Style x:Key="DeviceSelector" TargetType="Button">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" Background="Transparent" CornerRadius="9" Padding="5,4" Height="28">
+                            <DockPanel>
+                                <ui:SymbolIcon Symbol="ChevronDown12" DockPanel.Dock="Right" FontSize="12" Margin="4,0,0,0"/>
+                                <TextBlock Text="{TemplateBinding Content}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource MixerTile}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="MenuSurface" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource MixerMenu}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource MixerEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="17"/>
+            <Setter Property="Padding" Value="6"/>
+            <Setter Property="Margin" Value="5"/>
+            <Setter Property="MaxWidth" Value="334"/>
+            <Setter Property="MaxHeight" Value="350"/>
+            <Setter Property="Effect">
+                <Setter.Value><DropShadowEffect Color="#152747" BlurRadius="10" ShadowDepth="2" Opacity="0.25"/></Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="MixerMenuItem" TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="ToolTip" Value="{Binding Header, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Grid>
+                            <Border x:Name="Row" Background="Transparent" CornerRadius="11" Padding="10,8" Margin="0,1">
+                                <DockPanel>
+                                    <ui:SymbolIcon x:Name="Tick" DockPanel.Dock="Left" Symbol="Checkmark16" FontSize="15"
+                                                   Foreground="{DynamicResource MixerBlue}" Visibility="Hidden" Margin="0,0,8,0"/>
+                                    <ui:SymbolIcon x:Name="Arrow" DockPanel.Dock="Right" Symbol="ChevronRight12" FontSize="12"
+                                                   Visibility="Collapsed" Margin="10,0,0,0"/>
+                                    <TextBlock Text="{TemplateBinding Header}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </Border>
+                            <Popup x:Name="PART_Popup" Placement="Right" PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                                   IsOpen="{TemplateBinding IsSubmenuOpen}" AllowsTransparency="True" Focusable="False">
+                                <Border Style="{StaticResource MenuSurface}">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="HasItems" Value="True">
+                                <Setter TargetName="Arrow" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource MixerSelection}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource MixerHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="MixerMenuStyle" TargetType="ContextMenu">
+            <Style.Resources>
+                <Style TargetType="MenuItem" BasedOn="{StaticResource MixerMenuItem}"/>
+                <Style TargetType="Separator">
+                    <Setter Property="Background" Value="{DynamicResource MixerRail}"/>
+                    <Setter Property="Height" Value="1"/>
+                    <Setter Property="Margin" Value="10,4"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Separator"><Border Background="{TemplateBinding Background}"/></ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Style.Resources>
+            <Setter Property="FontFamily" Value="{loc:LocFont}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Style="{StaticResource MenuSurface}" MinWidth="202">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                            </ScrollViewer>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="ToggleSliderStyle" TargetType="Slider">
             <Setter Property="helpers:RightClickDragBehavior.EnableRightClickDrag" Value="True"/>
             <Setter Property="IsMoveToPointEnabled" Value="True"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="Height" Value="24"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource MixerBlue}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Slider">
-                        <Grid Background="{TemplateBinding Background}">
-                            <!-- 背景トラック (未選択の線: Windowsアクセントカラーの半透明) -->
-                            <Border x:Name="TrackBackground" Height="4" Background="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.30" VerticalAlignment="Center" Margin="21,0" CornerRadius="2"/>
-                            
-                            <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}">
+                        <Grid Background="Transparent" Cursor="Hand">
+                            <Border x:Name="Rail" Height="14" CornerRadius="12"
+                                    Background="{DynamicResource MixerRail}" VerticalAlignment="Center"/>
+                            <Track x:Name="PART_Track">
                                 <Track.DecreaseRepeatButton>
-                                    <RepeatButton Command="{x:Static Slider.DecreaseLarge}">
+                                    <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False"
+                                                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                                         <RepeatButton.Template>
                                             <ControlTemplate TargetType="RepeatButton">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="21"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <Border Grid.Column="1" Height="4" Background="{DynamicResource AccentFillColorDefaultBrush}" CornerRadius="2" Margin="0"/>
+                                                <Grid Background="Transparent">
+                                                    <Border x:Name="Fill" Height="14" CornerRadius="12,0,0,12"
+                                                            Margin="0,0,-8,0" VerticalAlignment="Center"
+                                                            Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}"/>
                                                 </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding Height, RelativeSource={RelativeSource AncestorType=Slider}}" Value="28">
+                                                        <Setter TargetName="Fill" Property="Height" Value="24"/>
+                                                        <Setter TargetName="Fill" Property="Margin" Value="0,0,-12,0"/>
+                                                    </DataTrigger>
+                                                </ControlTemplate.Triggers>
                                             </ControlTemplate>
                                         </RepeatButton.Template>
                                     </RepeatButton>
                                 </Track.DecreaseRepeatButton>
                                 <Track.Thumb>
-                                    <Thumb x:Name="Thumb" Width="42" Height="20" Template="{StaticResource MainSliderThumbTemplate}"/>
+                                    <Thumb x:Name="Knob" Width="16" Height="16">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border CornerRadius="12" BorderThickness="1" BorderBrush="#25A2B4D3">
+                                                    <Border.Background>
+                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                            <GradientStop Color="#FFFFFFFF" Offset="0"/>
+                                                            <GradientStop Color="#FFD9EAFF" Offset="1"/>
+                                                        </LinearGradientBrush>
+                                                    </Border.Background>
+                                                    <Border.Effect>
+                                                        <DropShadowEffect BlurRadius="5" ShadowDepth="1" Opacity="0.24" Color="#172746"/>
+                                                    </Border.Effect>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
                                 </Track.Thumb>
                                 <Track.IncreaseRepeatButton>
-                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}">
+                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False"
+                                                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                                         <RepeatButton.Template>
                                             <ControlTemplate TargetType="RepeatButton">
                                                 <Border Background="Transparent"/>
@@ -91,161 +198,134 @@
                                 </Track.IncreaseRepeatButton>
                             </Track>
                         </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Height" Value="28">
+                                <Setter TargetName="Rail" Property="Height" Value="24"/>
+                                <Setter TargetName="Knob" Property="Width" Value="24"/>
+                                <Setter TargetName="Knob" Property="Height" Value="24"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Knob" Property="RenderTransformOrigin" Value="0.5,0.5"/>
+                                <Setter TargetName="Knob" Property="RenderTransform">
+                                    <Setter.Value><ScaleTransform ScaleX="1.1" ScaleY="1.1"/></Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="GlassTile" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource MixerTile}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource MixerEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="21"/>
+            <Setter Property="Padding" Value="11,10"/>
+        </Style>
     </Window.Resources>
 
-    <!-- Translucent Fluent Acrylic Outer Shell (影を背景専用レイヤーに分離し30fpsメーター描画時の全画面シャドウ再計算を排除) -->
     <Grid x:Name="RootShell">
-        <Border CornerRadius="12" Background="#D8141414" IsHitTestVisible="False">
+        <Border CornerRadius="30" Background="{DynamicResource MixerBase}" IsHitTestVisible="False">
             <Border.Effect>
-                <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.48" Color="Black" RenderingBias="Performance"/>
+                <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.25" Color="#172746" RenderingBias="Performance"/>
             </Border.Effect>
         </Border>
-        <Border x:Name="RootBorder" CornerRadius="12" Background="Transparent" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1" Padding="10">
-
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="348"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-
-            <!-- Main Left Panel -->
-            <Grid Grid.Column="0">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/> <!-- Header: Master Volume -->
-                    <RowDefinition Height="*"/>    <!-- Content: App Sessions -->
-                    <RowDefinition Height="Auto"/> <!-- Footer: Mic / Input -->
-                </Grid.RowDefinitions>
-
-                <!-- Header: Output Device & Master Volume -->
-                <Border x:Name="HeaderBorder" Grid.Row="0" Background="#14FFFFFF" CornerRadius="8" Padding="10,8" Margin="0,0,0,6" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-
-                        <!-- Device Selector & Expand Button -->
-                        <Grid Grid.Row="0" Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-
-                            <ui:Button x:Name="MasterMuteButton" 
-                                       Icon="{ui:SymbolIcon Speaker224}" 
-                                       Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
-                                       Appearance="Transparent" 
-                                       Padding="4" 
-                                       Margin="0,0,6,0"
-                                       Click="OnMasterMuteClicked"
-                                       ToolTip="{loc:Loc SwiftVolume_Mixer_Tooltip_MuteSpeaker}"/>
-
-                            <ComboBox Grid.Column="1" x:Name="OutputDeviceCombo" SelectionChanged="OnOutputDeviceChanged" VerticalAlignment="Center"/>
-
-                            <ui:Button Grid.Column="2" x:Name="ExpandButton" 
-                                       Icon="{ui:SymbolIcon TableStackLeft24}" 
-                                       Appearance="Transparent" 
-                                       Padding="4" 
-                                       Margin="6,0,0,0"
-                                       Click="OnToggleExpandClicked"
-                                       ToolTip="{loc:Loc SwiftVolume_Mixer_Tooltip_Expand}"/>
-                        </Grid>
-
-                        <!-- Master Volume Slider & Peak Meter Indicator -->
-                        <Grid Grid.Row="1" Height="26">
-                            <!-- Peak Meter Bar behind Slider (GPU ScaleTransform によるレイアウト再計算ゼロ描画) -->
-                            <Border Background="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.45" CornerRadius="3" Height="14" VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="21,0" RenderTransformOrigin="0,0.5" IsHitTestVisible="False">
-                                <Border.RenderTransform>
-                                    <ScaleTransform ScaleX="{Binding OutputPeakLevel, RelativeSource={RelativeSource AncestorType=Window}}"/>
-                                </Border.RenderTransform>
-                            </Border>
-
-                            <Slider x:Name="MasterVolumeSlider" 
-                                    Minimum="0" Maximum="100" Value="50" 
-                                    ValueChanged="OnMasterVolumeChanged" 
-                                    Style="{StaticResource ToggleSliderStyle}"/>
-                        </Grid>
+        <Border x:Name="RootBorder" CornerRadius="30" Background="{DynamicResource MixerTint}"
+                BorderBrush="{DynamicResource MixerEdge}" BorderThickness="1" Padding="15">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="MainColumn" Width="338"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid x:Name="MainPanel">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="3,0,2,10">
+                        <ui:Button x:Name="ExpandButton" DockPanel.Dock="Right" Icon="{ui:SymbolIcon TableStackLeft24}"
+                                   Appearance="Transparent" Padding="5" Click="OnToggleExpandClicked"
+                                   ToolTip="{loc:Loc SwiftVolume_Mixer_Tooltip_Expand}"/>
+                        <ui:SymbolIcon DockPanel.Dock="Left" Symbol="SoundWaveCircle24" FontSize="20"
+                                       Foreground="{DynamicResource MixerBlue}" Margin="0,0,7,0"/>
+                        <TextBlock Text="SwiftVolume" FontSize="16" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                    </DockPanel>
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="9"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource GlassTile}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <ui:Button x:Name="MasterMuteButton" DockPanel.Dock="Left" Icon="{ui:SymbolIcon Speaker224}"
+                                               Appearance="Transparent" Padding="5" Click="OnMasterMuteClicked" PreviewMouseRightButtonUp="OnDeviceIconRightClick"
+                                               ToolTip="{loc:Loc SwiftVolume_Mixer_Tooltip_MuteSpeaker}"/>
+                                    <TextBlock Style="{StaticResource VolumeValue}" Text="{Binding Value, ElementName=MasterVolumeSlider, StringFormat={}{0:0}%}"/>
+                                </DockPanel>
+                                <Button x:Name="OutputDeviceName" Style="{StaticResource DeviceSelector}"
+                                        Click="OnDeviceNameClicked" Margin="0,3,0,6"/>
+                                <Slider x:Name="MasterVolumeSlider" Minimum="0" Maximum="100" Value="50" Height="28"
+                                        ValueChanged="OnMasterVolumeChanged" Style="{StaticResource ToggleSliderStyle}"/>
+                                <Border Background="{DynamicResource MixerBlue}" Height="3" CornerRadius="2" Margin="3,3,3,0"
+                                        RenderTransformOrigin="0,0.5" IsHitTestVisible="False">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform ScaleX="{Binding OutputPeakLevel, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                    </Border.RenderTransform>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource GlassTile}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <ui:Button x:Name="MicMuteButton" DockPanel.Dock="Left" Icon="{ui:SymbolIcon Mic24}"
+                                               Appearance="Transparent" Padding="5" Click="OnMicMuteClicked" PreviewMouseRightButtonUp="OnDeviceIconRightClick"
+                                               ToolTip="{loc:Loc SwiftVolume_Mixer_Tooltip_MuteMic}"/>
+                                    <ui:Button x:Name="MicMonitorButton" DockPanel.Dock="Left" Icon="{ui:SymbolIcon Headphones24}"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" Appearance="Transparent"
+                                               Padding="5" Click="OnMicMonitorClicked" ToolTip="{loc:Loc SwiftVolume_Mixer_Tooltip_MicMonitor}">
+                                        <ui:Button.ContextMenu>
+                                            <ContextMenu Style="{StaticResource MixerMenuStyle}">
+                                                <MenuItem x:Name="MicNoiseGateMenuItem" Header="{loc:Loc SwiftVolume_MicMonitoringNoiseGate}" IsCheckable="True" Click="OnMicNoiseGateMenuClicked"/>
+                                                <Separator/>
+                                                <MenuItem Header="{loc:Loc SwiftVolume_OpenMicMonitoringSettings}" Click="OnOpenMicMonitoringSettingsClicked"/>
+                                            </ContextMenu>
+                                        </ui:Button.ContextMenu>
+                                    </ui:Button>
+                                    <TextBlock Style="{StaticResource VolumeValue}" Text="{Binding Value, ElementName=InputVolumeSlider, StringFormat={}{0:0}%}"/>
+                                </DockPanel>
+                                <Button x:Name="InputDeviceName" Style="{StaticResource DeviceSelector}"
+                                        Click="OnDeviceNameClicked" Margin="0,3,0,6"/>
+                                <Slider x:Name="InputVolumeSlider" Minimum="0" Maximum="100" Value="50" Height="28"
+                                        Foreground="{DynamicResource MixerMint}" ValueChanged="OnInputVolumeChanged"
+                                        Style="{StaticResource ToggleSliderStyle}"/>
+                                <Border Background="{DynamicResource MixerMint}" Height="3" CornerRadius="2" Margin="3,3,3,0"
+                                        RenderTransformOrigin="0,0.5" IsHitTestVisible="False">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform ScaleX="{Binding InputPeakLevel, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                    </Border.RenderTransform>
+                                </Border>
+                            </StackPanel>
+                        </Border>
                     </Grid>
-                </Border>
-
-                <!-- Application Sessions List (Compact row-by-row layout) -->
-                <ScrollViewer Grid.Row="1" x:Name="AppSessionsScrollViewer" VerticalScrollBarVisibility="Auto" Margin="0,0,0,6">
-                    <StackPanel x:Name="AppSessionsPanel"/>
-                </ScrollViewer>
-
-                <!-- Footer: Input Device Control -->
-                <Border x:Name="FooterBorder" Grid.Row="2" Background="#14FFFFFF" CornerRadius="8" Padding="10,8" BorderBrush="{DynamicResource ControlElevationBorderBrush}" BorderThickness="1">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-
-                        <Grid Grid.Row="0" Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-
-                            <ui:Button x:Name="MicMuteButton" 
-                                       Icon="{ui:SymbolIcon Mic24}" 
-                                       Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
-                                       Appearance="Transparent" 
-                                       Padding="4" 
-                                       Margin="0,0,4,0"
-                                       Click="OnMicMuteClicked"
-                                       ToolTip="{loc:Loc SwiftVolume_Mixer_Tooltip_MuteMic}"/>
-
-                            <ui:Button Grid.Column="1" x:Name="MicMonitorButton" 
-                                       Icon="{ui:SymbolIcon Headphones24}" 
-                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                       Appearance="Transparent" 
-                                       Padding="4" 
-                                       Margin="0,0,6,0"
-                                       Click="OnMicMonitorClicked"
-                                       ToolTip="{loc:Loc SwiftVolume_Mixer_Tooltip_MicMonitor}">
-                                <ui:Button.ContextMenu>
-                                    <ContextMenu>
-                                        <MenuItem x:Name="MicNoiseGateMenuItem" Header="{loc:Loc SwiftVolume_MicMonitoringNoiseGate}" IsCheckable="True" Click="OnMicNoiseGateMenuClicked"/>
-                                        <Separator/>
-                                        <MenuItem Header="{loc:Loc SwiftVolume_OpenMicMonitoringSettings}" Click="OnOpenMicMonitoringSettingsClicked"/>
-                                    </ContextMenu>
-                                </ui:Button.ContextMenu>
-                            </ui:Button>
-
-                            <ComboBox Grid.Column="2" x:Name="InputDeviceCombo" SelectionChanged="OnInputDeviceChanged" VerticalAlignment="Center"/>
-                        </Grid>
-
-                        <!-- Mic Volume Slider & Peak Meter Indicator -->
-                        <Grid Grid.Row="1" Height="26">
-                            <Border Background="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.45" CornerRadius="3" Height="14" VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="21,0" RenderTransformOrigin="0,0.5" IsHitTestVisible="False">
-                                <Border.RenderTransform>
-                                    <ScaleTransform ScaleX="{Binding InputPeakLevel, RelativeSource={RelativeSource AncestorType=Window}}"/>
-                                </Border.RenderTransform>
-                            </Border>
-
-                            <Slider x:Name="InputVolumeSlider" 
-                                    Minimum="0" Maximum="100" Value="50" 
-                                    ValueChanged="OnInputVolumeChanged" 
-                                    Style="{StaticResource ToggleSliderStyle}"/>
-                        </Grid>
-                    </Grid>
-                </Border>
+                    <TextBlock Grid.Row="2" Text="{loc:Loc SwiftVolume_AppVolumeSection}" Margin="5,14,0,8"
+                               FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <Border Grid.Row="3" Style="{StaticResource GlassTile}" Padding="5,4">
+                        <ScrollViewer x:Name="AppSessionsScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="AppSessionsPanel"/>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+                <Grid Grid.Column="1" x:Name="ExpandedPanel" Visibility="Collapsed" Margin="10,0,0,0" ClipToBounds="True">
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="ExpandedDevicesPanel" Orientation="Horizontal"/>
+                    </ScrollViewer>
+                </Grid>
             </Grid>
-
-            <!-- Right Expanded Panel: All Devices Mixer -->
-            <Grid Grid.Column="1" x:Name="ExpandedPanel" Visibility="Collapsed" Margin="10,0,0,0">
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                    <StackPanel x:Name="ExpandedDevicesPanel" Orientation="Horizontal"/>
-                </ScrollViewer>
-            </Grid>
-        </Grid>
-    </Border>
+        </Border>
     </Grid>
 </Window>

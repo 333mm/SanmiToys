@@ -4,7 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 using MouseButtonEventArgs = System.Windows.Input.MouseButtonEventArgs;
-using Orientation = System.Windows.Controls.Orientation;
+using System.Windows.Controls.Primitives;
 using Point = System.Windows.Point;
 
 namespace SanmiToys.Modules.SwiftVolume.Helpers;
@@ -81,33 +81,12 @@ public static class RightClickDragBehavior
 
     private static void UpdateValueToMousePosition(Slider slider, Point mousePosition)
     {
-        double width = slider.ActualWidth;
-        double height = slider.ActualHeight;
-        if (width <= 0 || height <= 0) return;
+        if (slider.Template?.FindName("PART_Track", slider) is not Track track ||
+            track.ActualWidth <= 0 || track.ActualHeight <= 0) return;
 
-        double percent;
-        if (slider.Orientation == Orientation.Vertical)
-        {
-            double margin = 11.0;
-            double trackHeight = height - (margin * 2);
-            if (trackHeight <= 0) return;
-
-            double mouseY = mousePosition.Y - margin;
-            percent = 1.0 - (mouseY / trackHeight);
-        }
-        else
-        {
-            double margin = 21.0;
-            double trackWidth = width - (margin * 2);
-            if (trackWidth <= 0) return;
-
-            double mouseX = mousePosition.X - margin;
-            percent = mouseX / trackWidth;
-        }
-
-        percent = Math.Clamp(percent, 0.0, 1.0);
-        double range = slider.Maximum - slider.Minimum;
-        double rawValue = slider.Minimum + (percent * range);
+        var trackPoint = slider.TranslatePoint(mousePosition, track);
+        double rawValue = track.ValueFromPoint(trackPoint);
+        if (!double.IsFinite(rawValue)) return;
 
         // 5刻み(5の倍数)に丸める
         double roundedValue = Math.Round(rawValue / 5.0) * 5.0;
