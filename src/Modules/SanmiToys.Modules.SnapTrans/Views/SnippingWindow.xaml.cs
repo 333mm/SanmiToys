@@ -317,7 +317,8 @@ public partial class SnippingWindow : Window
                         _ = FastClipboardHelper.SetTextAsync(ocrText);
                     }
 
-                    string translatedText = await _translationService.TranslateAsync(ocrText, _settings, cts.Token);
+                    var translation = await _translationService.TranslateDetailedAsync(ocrText, _settings, cts.Token);
+                    string translatedText = translation.Text;
                     if (cts.IsCancellationRequested || Interlocked.Read(ref _activeSequence) != seq)
                     {
                         return;
@@ -333,7 +334,7 @@ public partial class SnippingWindow : Window
                         if (cts.IsCancellationRequested || Interlocked.Read(ref _activeSequence) != seq) return;
                         TranslationLoadingIndicator.HideShared();
 
-                        var overlay = new ResultOverlay(translatedText, _ttsService);
+                        var overlay = new ResultOverlay(translation, _ttsService);
                         overlay.SetPositionFromPhysicalAnchor(anchorLeft, anchorTop, anchorRight, anchorBottom, preferBelow: true);
                         overlay.Show();
                         try { overlay.Activate(); } catch { }

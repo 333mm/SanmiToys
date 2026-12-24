@@ -261,7 +261,8 @@ public partial class SelectionMiniToolbar : Window
         {
             try
             {
-                string translatedText = await _translationService.TranslateAsync(textToTranslate, _settings, cts.Token).ConfigureAwait(false);
+                var translation = await _translationService.TranslateDetailedAsync(textToTranslate, _settings, cts.Token).ConfigureAwait(false);
+                string translatedText = translation.Text;
 
                 if (cts.IsCancellationRequested || Interlocked.Read(ref _translateSequence) != seq)
                 {
@@ -279,7 +280,7 @@ public partial class SelectionMiniToolbar : Window
 
                     TranslationLoadingIndicator.HideShared();
 
-                    var overlay = new ResultOverlay(translatedText, _ttsService);
+                    var overlay = new ResultOverlay(translation, _ttsService);
                     overlay.SetPositionFromPhysicalPoint(physLeft, physTop);
                     overlay.Show();
                     try { overlay.Activate(); } catch { }

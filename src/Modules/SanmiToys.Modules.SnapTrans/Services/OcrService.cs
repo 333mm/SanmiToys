@@ -83,8 +83,8 @@ public class OcrService
             if (targetW > 3800 || targetH > 3800)
             {
                 double capScale = Math.Min(3800.0 / targetW, 3800.0 / targetH);
-                targetW = (int)Math.Round(targetW * capScale);
-                targetH = (int)Math.Round(targetH * capScale);
+                targetW = Math.Max(1, (int)Math.Round(targetW * capScale));
+                targetH = Math.Max(1, (int)Math.Round(targetH * capScale));
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -127,13 +127,23 @@ public class OcrService
                 try
                 {
                     var result = await engine.RecognizeAsync(softwareBitmap);
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (result != null && !string.IsNullOrWhiteSpace(result.Text))
                     {
-                        details.Text = FormatOcrResult(result);
-                        details.Diagnostics = diag.ToString();
-                        return details;
+                        string primaryText = FormatOcrResult(result);
+                        if (!string.IsNullOrWhiteSpace(primaryText))
+                        {
+                            details.Text = await VerifyPrimaryResultAsync(
+                                primaryText, sourceBitmap, targetW, targetH, engine, diag, cancellationToken);
+                            details.Diagnostics = diag.ToString();
+                            return details;
+                        }
                     }
                     diag.AppendLine($"第1エンジン認識文字数: 0 (フォールバック試行)");
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {
@@ -145,12 +155,13 @@ public class OcrService
 
             // フォールバック 1: 利用可能な全認識言語で最善の結果を探す
             string bestText = "";
-            int maxScore = -1;
+            double maxScore = double.NegativeInfinity;
             var availableRecognizerLanguages = OcrEngine.AvailableRecognizerLanguages.ToList();
 
             foreach (var lang in availableRecognizerLanguages)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (lang.LanguageTag == engine?.RecognizerLanguage.LanguageTag) continue;
                 try
                 {
                     var fallbackEngine = OcrEngine.TryCreateFromLanguage(lang);
@@ -158,11 +169,16 @@ public class OcrService
                     {
                         var result = await fallbackEngine.RecognizeAsync(softwareBitmap);
                         cancellationToken.ThrowIfCancellationRequested();
-                        if (result != null && result.Text.Length > maxScore)
+                        if (result != null && !string.IsNullOrWhiteSpace(result.Text))
                         {
-                            maxScore = result.Text.Length;
-                            bestText = FormatOcrResult(result);
-                            diag.AppendLine($"フォールバックエンジン ({lang.LanguageTag}) 認識成功: {bestText.Length} 文字");
+                            string candidate = FormatOcrResult(result);
+                            double score = ScoreOcrCandidate(candidate);
+                            if (score > maxScore)
+                            {
+                                maxScore = score;
+                                bestText = candidate;
+                            }
+                            diag.AppendLine($"フォールバックエンジン ({lang.LanguageTag}) 認識成功: {candidate.Length} 文字");
                         }
                     }
                 }
@@ -303,6 +319,10 @@ public class OcrService
             details.Diagnostics = diag.ToString();
             return details;
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             details.ErrorCode = $"0x{ex.HResult:X8}";
@@ -315,6 +335,74 @@ public class OcrService
         {
             scaledBitmap?.Dispose();
         }
+    }
+
+    private static async Task<string> VerifyPrimaryResultAsync(
+        string primaryText, Bitmap source, int width, int height, OcrEngine engine,
+        StringBuilder diagnostics, CancellationToken cancellationToken)
+    {
+        // Limit extra recognition to small captures or text with visible signs of OCR noise.
+        bool smallCapture = source.Height < 80 || source.Width < 160;
+        if (!smallCapture && !LooksNoisy(primaryText)) return primaryText;
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using var soft = CreateEnhancedBitmap(source, width, height, enhanceContrast: false, applySharpen: false);
+            var softText = await TryRecognizeBitmapAsync(
+                soft, engine, Array.Empty<Language>(), diagnostics, "補正なし画像で照合", cancellationToken);
+            if (softText != null && OcrComparisonKey(softText) == OcrComparisonKey(primaryText))
+                return primaryText;
+
+            cancellationToken.ThrowIfCancellationRequested();
+            using var nearest = CreateNearestNeighborBitmap(source, width, height);
+            var nearestText = await TryRecognizeBitmapAsync(
+                nearest, engine, Array.Empty<Language>(), diagnostics, "最近傍補間画像で照合", cancellationToken);
+            return SelectVerifiedText(primaryText, softText, nearestText);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            diagnostics.AppendLine($"OCR 結果照合エラー: {ex.Message}");
+            return primaryText;
+        }
+    }
+
+    internal static string SelectVerifiedText(string primary, string? soft, string? nearest)
+    {
+        if (string.IsNullOrWhiteSpace(soft) || string.IsNullOrWhiteSpace(nearest)) return primary;
+
+        string softKey = OcrComparisonKey(soft);
+        if (softKey == OcrComparisonKey(primary) || softKey != OcrComparisonKey(nearest)) return primary;
+
+        // Agreement from two different resampling methods can correct a clean but wrong character.
+        return ScoreOcrCandidate(soft) >= ScoreOcrCandidate(primary) - 0.35 ? soft : primary;
+    }
+
+    private static string OcrComparisonKey(string text) =>
+        string.Concat(text.Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant();
+
+    private static bool IsNoiseCharacter(char c) => c == '\uFFFD' || c == '|' || c == '_' || char.IsControl(c);
+
+    private static bool LooksNoisy(string text) =>
+        text.Count(c => !char.IsWhiteSpace(c) && IsNoiseCharacter(c)) >= 2;
+
+    private static double ScoreOcrCandidate(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return double.NegativeInfinity;
+
+        int characters = 0;
+        int lettersOrDigits = 0;
+        int noise = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (Rune.IsWhiteSpace(rune)) continue;
+            characters++;
+            if (Rune.IsLetterOrDigit(rune)) lettersOrDigits++;
+            if (rune.IsBmp && IsNoiseCharacter((char)rune.Value)) noise++;
+        }
+
+        // Favor text content and penalize artifacts without letting length dominate language selection.
+        return Math.Log(1 + lettersOrDigits) + (lettersOrDigits - 3.0 * noise) / characters;
     }
 
     private static async Task<string?> TryRecognizeBitmapAsync(
@@ -354,7 +442,7 @@ public class OcrService
 
         // 2. 利用可能なフォールバック言語で試行
         string best = "";
-        int maxLen = -1;
+        double maxScore = double.NegativeInfinity;
         foreach (var lang in availableLangs)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -368,11 +456,16 @@ public class OcrService
                 {
                     var res = await fbEngine.RecognizeAsync(swBmp);
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (res != null && res.Text.Length > maxLen)
+                    if (res != null && !string.IsNullOrWhiteSpace(res.Text))
                     {
-                        maxLen = res.Text.Length;
-                        best = FormatOcrResult(res);
-                        diag.AppendLine($"{phaseDescription} ({lang.LanguageTag}) 認識成功: {best.Length} 文字");
+                        string candidate = FormatOcrResult(res);
+                        double score = ScoreOcrCandidate(candidate);
+                        if (score > maxScore)
+                        {
+                            maxScore = score;
+                            best = candidate;
+                        }
+                        diag.AppendLine($"{phaseDescription} ({lang.LanguageTag}) 認識成功: {candidate.Length} 文字");
                     }
                 }
             }

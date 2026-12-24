@@ -17,6 +17,8 @@ using SanmiToys.Modules.SnapTrans.Models;
 
 namespace SanmiToys.Modules.SnapTrans.Services;
 
+internal sealed record TranslationResult(string Text, string? SourceLanguage = null, string? TargetLanguage = null);
+
 /// <summary>
 /// 各種翻訳プロバイダー（Google Web / DeepL / Gemini / OpenAI）を介したテキスト翻訳サービス。
 /// HTTP/2 コネクション再利用、インメモリ LRU キャッシュ、および利用可能な最新低レイテンシモデルの事前解決により高速に応答します。
@@ -24,6 +26,7 @@ namespace SanmiToys.Modules.SnapTrans.Services;
 public class TranslationService
 {
     private const int MaxCacheEntries = 128;
+    private const int MaxGeminiModelAttempts = 3;
 
     /// <summary>
     /// Gemini 翻訳で直接試行する実在・低レイテンシ優先のデフォルトモデル一覧。
@@ -31,23 +34,28 @@ public class TranslationService
     internal static readonly string[] DefaultGeminiModels =
     {
         "gemini-3.5-flash-lite",
-        "gemini-2.5-flash-lite",
-        "gemini-2.0-flash-lite",
-        "gemini-2.0-flash",
-        "gemini-2.5-flash"
+        "gemini-helium",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash"
     };
 
     private static readonly HttpClient _httpClient;
     private static readonly object _cacheLock = new();
-    private static readonly Dictionary<string, LinkedListNode<(string Key, string Value)>> _cacheMap = new(StringComparer.Ordinal);
-    private static readonly LinkedList<(string Key, string Value)> _cacheLru = new();
-    private static readonly object _geminiModelLock = new();
+    private static readonly Dictionary<string, LinkedListNode<(string Key, TranslationResult Value)>> _cacheMap = new(StringComparer.Ordinal);
+    private static readonly LinkedList<(string Key, TranslationResult Value)> _cacheLru = new();
+    private readonly HttpClient _geminiHttpClient;
+    private readonly object _geminiModelLock = new();
+    private GeminiModelState? _geminiModelState;
 
-    private static string? _cachedGeminiModel;
-    private static string? _geminiModelKeyFingerprint;
-    private static IReadOnlyList<string> _cachedGeminiModels = Array.Empty<string>();
-    private static DateTime _geminiModelCacheExpiresUtc = DateTime.MinValue;
-    private static Task<IReadOnlyList<string>>? _geminiModelDiscoveryTask;
+    private sealed class GeminiModelState(string keyFingerprint)
+    {
+        public string KeyFingerprint { get; } = keyFingerprint;
+        public Task<IReadOnlyList<string>>? Discovery { get; set; }
+        public DateTime DiscoveryStartedUtc { get; set; }
+        public string? SuccessfulModel { get; set; }
+        public bool SuccessfulModelUsesFastThinking { get; set; }
+        public DateTime SuccessfulModelExpiresUtc { get; set; }
+    }
 
     static TranslationService()
     {
@@ -65,6 +73,13 @@ public class TranslationService
         };
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36");
         _httpClient.DefaultRequestHeaders.Accept.ParseAdd("*/*");
+    }
+
+    public TranslationService() : this(_httpClient) { }
+
+    internal TranslationService(HttpClient geminiHttpClient)
+    {
+        _geminiHttpClient = geminiHttpClient;
     }
 
     /// <summary>
@@ -158,7 +173,7 @@ public class TranslationService
                     string key = (settings.GeminiApiKey ?? string.Empty).Trim();
                     if (!string.IsNullOrWhiteSpace(key))
                     {
-                        await GetGeminiModelsAsync(key).ConfigureAwait(false);
+                        await StartGeminiDiscovery(key, GetGeminiModelState(key)).ConfigureAwait(false);
                     }
                     break;
 
@@ -220,23 +235,31 @@ public class TranslationService
 
     internal static bool TryGetCachedTranslation(string cacheKey, out string translated)
     {
+        var cached = GetCachedResult(cacheKey);
+        translated = cached?.Text ?? string.Empty;
+        return cached != null;
+    }
+
+    private static TranslationResult? GetCachedResult(string cacheKey)
+    {
         lock (_cacheLock)
         {
             if (_cacheMap.TryGetValue(cacheKey, out var node))
             {
                 _cacheLru.Remove(node);
                 _cacheLru.AddFirst(node);
-                translated = node.Value.Value;
-                return true;
+                return node.Value.Value;
             }
         }
-        translated = string.Empty;
-        return false;
+        return null;
     }
 
-    internal static void StoreCachedTranslation(string cacheKey, string translated)
+    internal static void StoreCachedTranslation(string cacheKey, string translated, string? sourceLanguage = null)
+        => StoreCachedResult(cacheKey, new TranslationResult(translated, sourceLanguage));
+
+    private static void StoreCachedResult(string cacheKey, TranslationResult translated)
     {
-        if (string.IsNullOrWhiteSpace(translated) || IsErrorResult(translated))
+        if (IsErrorResult(translated.Text))
         {
             return;
         }
@@ -284,20 +307,23 @@ public class TranslationService
     /// 同一条件の翻訳結果がキャッシュに存在する場合は即座に返却します。
     /// </summary>
     public async Task<string> TranslateAsync(string text, SnapTransSettings settings, CancellationToken cancellationToken)
+        => (await TranslateDetailedAsync(text, settings, cancellationToken).ConfigureAwait(false)).Text;
+
+    internal async Task<TranslationResult> TranslateDetailedAsync(string text, SnapTransSettings settings, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(text)) return "";
+        if (string.IsNullOrWhiteSpace(text)) return new(string.Empty);
         cancellationToken.ThrowIfCancellationRequested();
 
         string normalizedText = text.Trim();
         string targetLang = ResolveTargetLanguage(settings.TargetLanguage);
         string cacheKey = BuildCacheKey(settings.Provider, targetLang, normalizedText);
 
-        if (TryGetCachedTranslation(cacheKey, out var cached))
+        if (GetCachedResult(cacheKey) is { } cached)
         {
-            return cached;
+            return cached with { TargetLanguage = targetLang };
         }
 
-        string translated = settings.Provider switch
+        TranslationResult translated = settings.Provider switch
         {
             TranslationProviderType.DeepL => await TranslateWithDeepLAsync(normalizedText, targetLang, settings.DeepLApiKey, cancellationToken).ConfigureAwait(false),
             TranslationProviderType.Gemini => await TranslateWithGeminiAsync(normalizedText, targetLang, settings.GeminiApiKey, cancellationToken).ConfigureAwait(false),
@@ -305,15 +331,11 @@ public class TranslationService
             _ => await TranslateWithGoogleWebAsync(normalizedText, targetLang, cancellationToken).ConfigureAwait(false)
         };
 
-        if (!string.IsNullOrWhiteSpace(translated) && !IsErrorResult(translated))
-        {
-            StoreCachedTranslation(cacheKey, translated);
-        }
-
-        return translated;
+        StoreCachedResult(cacheKey, translated);
+        return translated with { TargetLanguage = targetLang };
     }
 
-    private async Task<string> TranslateWithGoogleWebAsync(string text, string targetLang, CancellationToken cancellationToken)
+    private async Task<TranslationResult> TranslateWithGoogleWebAsync(string text, string targetLang, CancellationToken cancellationToken)
     {
         string langCode = FormatGoogleTargetLanguage(targetLang);
         string encoded = HttpUtility.UrlEncode(text);
@@ -326,8 +348,7 @@ public class TranslationService
 
             string url = $"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={langCode}&dt=t&q={encoded}";
             var json = await _httpClient.GetStringAsync(url, cts.Token).ConfigureAwait(false);
-            string? parsed = ParseGoogleSingleResponse(json);
-            if (!string.IsNullOrWhiteSpace(parsed)) return parsed;
+            if (ParseGoogleSingleResponse(json) is { } parsed) return parsed;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -360,11 +381,11 @@ public class TranslationService
                     }
                 }
                 string result = sb.ToString();
-                if (!string.IsNullOrWhiteSpace(result)) return result;
+                if (!string.IsNullOrWhiteSpace(result)) return new(result);
             }
             else if (root2.ValueKind == JsonValueKind.String)
             {
-                return root2.GetString() ?? text;
+                return new(root2.GetString() ?? text);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -381,8 +402,7 @@ public class TranslationService
 
             string url3 = $"https://translate.googleapis.com/translate_a/single?client=dict-chrome-ex&sl=auto&tl={langCode}&dt=t&q={encoded}";
             var json3 = await _httpClient.GetStringAsync(url3, cts.Token).ConfigureAwait(false);
-            string? parsed = ParseGoogleSingleResponse(json3);
-            if (!string.IsNullOrWhiteSpace(parsed)) return parsed;
+            if (ParseGoogleSingleResponse(json3) is { } parsed) return parsed;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -402,7 +422,7 @@ public class TranslationService
             string? translated = node?["responseData"]?["translatedText"]?.GetValue<string>();
             if (!string.IsNullOrWhiteSpace(translated))
             {
-                return HttpUtility.HtmlDecode(translated);
+                return new(HttpUtility.HtmlDecode(translated));
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -411,13 +431,13 @@ public class TranslationService
         }
         catch (Exception ex)
         {
-            return $"[Google Web 翻訳エラー] リクエストが混み合っています。しばらく待ってから再試行してください ({ex.Message})";
+            return new($"[Google Web 翻訳エラー] リクエストが混み合っています。しばらく待ってから再試行してください ({ex.Message})");
         }
 
-        return text;
+        return new(text);
     }
 
-    private static string? ParseGoogleSingleResponse(string json)
+    internal static TranslationResult? ParseGoogleSingleResponse(string json)
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
@@ -432,15 +452,19 @@ public class TranslationService
                     sb.Append(sentence[0].GetString());
                 }
             }
-            return sb.ToString();
+            string translated = sb.ToString();
+            string? sourceLanguage = root.GetArrayLength() > 2 && root[2].ValueKind == JsonValueKind.String
+                ? root[2].GetString()
+                : null;
+            return string.IsNullOrWhiteSpace(translated) ? null : new(translated, sourceLanguage);
         }
         return null;
     }
 
-    private async Task<string> TranslateWithDeepLAsync(string text, string targetLang, string apiKey, CancellationToken cancellationToken)
+    private async Task<TranslationResult> TranslateWithDeepLAsync(string text, string targetLang, string apiKey, CancellationToken cancellationToken)
     {
         string key = (apiKey ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(key)) return "DeepL APIキーが設定されていません。設定画面で登録してください。";
+        if (string.IsNullOrWhiteSpace(key)) return new("DeepL APIキーが設定されていません。設定画面で登録してください。");
 
         try
         {
@@ -467,12 +491,14 @@ public class TranslationService
             if (!response.IsSuccessStatusCode)
             {
                 string errBody = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
-                return $"[DeepL 翻訳エラー HTTP {(int)response.StatusCode}] {errBody}";
+                return new($"[DeepL 翻訳エラー HTTP {(int)response.StatusCode}] {errBody}");
             }
 
             var json = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
             var node = JsonNode.Parse(json);
-            return node?["translations"]?[0]?["text"]?.GetValue<string>() ?? text;
+            var translation = node?["translations"]?[0];
+            return new(translation?["text"]?.GetValue<string>() ?? text,
+                translation?["detected_source_language"]?.GetValue<string>());
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -480,44 +506,28 @@ public class TranslationService
         }
         catch (Exception ex)
         {
-            return $"[DeepL 翻訳エラー] {ex.Message}";
+            return new($"[DeepL 翻訳エラー] {ex.Message}");
         }
-    }
-
-    internal static List<string> BuildFastGeminiModelList(string? cachedModel = null)
-    {
-        var result = new List<string>(DefaultGeminiModels.Length + 1);
-        if (!string.IsNullOrWhiteSpace(cachedModel))
-        {
-            result.Add(cachedModel);
-        }
-
-        foreach (var model in DefaultGeminiModels)
-        {
-            if (!result.Contains(model, StringComparer.OrdinalIgnoreCase))
-            {
-                result.Add(model);
-            }
-        }
-        return result;
     }
 
     /// <summary>
     /// models.list が返す候補から、翻訳用に安定版・新世代・低レイテンシを優先した順序を作ります。
-    /// Flash-Lite は同世代の Flash より優先し、プレビューは最後、音声 / 画像系は除外します。
+    /// 低レイテンシの Flash-Lite を優先し、プレビューは最後、音声 / 画像系は除外します。
     /// </summary>
     internal static List<string> BuildPreferredGeminiModelList(IEnumerable<string> availableModels)
     {
         return availableModels
             .Where(model => !string.IsNullOrWhiteSpace(model))
             .Select(model => model.Trim())
-            .Where(model => model.Contains("flash", StringComparison.OrdinalIgnoreCase))
+            .Where(model => model.Contains("flash", StringComparison.OrdinalIgnoreCase) || model == "gemini-helium")
             .Where(model => !model.Contains("image", StringComparison.OrdinalIgnoreCase)
                 && !model.Contains("audio", StringComparison.OrdinalIgnoreCase)
                 && !model.Contains("tts", StringComparison.OrdinalIgnoreCase)
                 && !model.Contains("live", StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(model => IsPreviewGeminiModel(model) ? 1 : 0)
+            .ThenBy(model => model.Contains("-flash-lite", StringComparison.OrdinalIgnoreCase)
+                && GetGeminiModelGeneration(model).Major >= 3 ? 0 : model == "gemini-helium" ? 1 : 2)
             .ThenByDescending(GetGeminiModelGeneration)
             .ThenBy(model => model.Contains("lite", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
             .ThenBy(model => model, StringComparer.OrdinalIgnoreCase)
@@ -545,84 +555,91 @@ public class TranslationService
         return new Version(0, 0);
     }
 
-    internal static string BuildGeminiRequestPayload(string model, string targetLangName, string text, bool disableThinking = true)
-    {
-        string prompt = $"Translate into {targetLangName}. Output only the translation:\n\n{text}";
-        bool isGemini25OrLater = model.Contains("2.5", StringComparison.OrdinalIgnoreCase);
+    private static string BuildAiInstruction(string targetLangName) =>
+        $"Translate the supplied text into {targetLangName}. On the first line write SOURCE: followed by the source language's BCP 47 code (or und if unsure). Starting on the second line output only the translation.";
 
-        if (disableThinking && isGemini25OrLater)
-        {
-            // Gemini 2.5 系はデフォルトで思考トークンが走るため、thinkingBudget=0 で応答を劇的に高速化
-            var payload = new
-            {
-                contents = new[]
-                {
-                    new { parts = new[] { new { text = prompt } } }
-                },
-                generationConfig = new
-                {
-                    temperature = 0.1,
-                    thinkingConfig = new
-                    {
-                        thinkingBudget = 0
-                    }
-                }
-            };
-            return JsonSerializer.Serialize(payload);
-        }
-        else
-        {
-            var payload = new
-            {
-                contents = new[]
-                {
-                    new { parts = new[] { new { text = prompt } } }
-                },
-                generationConfig = new
-                {
-                    temperature = 0.1
-                }
-            };
-            return JsonSerializer.Serialize(payload);
-        }
+    internal static TranslationResult ParseAiTranslation(string text)
+    {
+        const string prefix = "SOURCE:";
+        int lineEnd = text.IndexOf('\n');
+        if (lineEnd < prefix.Length || !text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            return new(text);
+
+        string code = text[prefix.Length..lineEnd].Trim();
+        string translation = text[(lineEnd + 1)..].Trim();
+        if (translation.Length == 0 || code.Length is < 2 or > 15
+            || !code.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
+            return new(text);
+
+        return new(translation, code.Equals("und", StringComparison.OrdinalIgnoreCase) ? null : code);
     }
 
-    private static Task<IReadOnlyList<string>> GetGeminiModelsAsync(string key)
+    private static object? GetFastGeminiThinkingConfig(string model)
+    {
+        var version = GetGeminiModelGeneration(model);
+        if (version.Major == 2 && version.Minor == 5) return new { thinkingBudget = 0 };
+        if (model == "gemini-helium" || version.Major == 3)
+            return new { thinkingLevel = model.StartsWith("gemini-3.8-", StringComparison.Ordinal) ? "LOW" : "MINIMAL" };
+        return null;
+    }
+
+    internal static string BuildGeminiRequestPayload(string model, string targetLangName, string text, bool useFastThinking = true)
+    {
+        var generationConfig = new Dictionary<string, object> { ["temperature"] = 0.1 };
+        if (useFastThinking && GetFastGeminiThinkingConfig(model) is { } thinkingConfig)
+            generationConfig["thinkingConfig"] = thinkingConfig;
+
+        return JsonSerializer.Serialize(new
+        {
+            systemInstruction = new { parts = new[] { new { text = BuildAiInstruction(targetLangName) } } },
+            contents = new[] { new { parts = new[] { new { text } } } },
+            generationConfig
+        });
+    }
+
+    private GeminiModelState GetGeminiModelState(string key)
     {
         string keyFingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
         lock (_geminiModelLock)
         {
-            if (string.Equals(_geminiModelKeyFingerprint, keyFingerprint, StringComparison.Ordinal)
-                && _cachedGeminiModels.Count > 0
-                && DateTime.UtcNow < _geminiModelCacheExpiresUtc)
-            {
-                return Task.FromResult(_cachedGeminiModels);
-            }
-
-            if (string.Equals(_geminiModelKeyFingerprint, keyFingerprint, StringComparison.Ordinal)
-                && _geminiModelDiscoveryTask is not null)
-            {
-                return _geminiModelDiscoveryTask;
-            }
-
-            _geminiModelKeyFingerprint = keyFingerprint;
-            Task<IReadOnlyList<string>> discoveryTask = DiscoverAndCacheGeminiModelsAsync(key, keyFingerprint);
-            _geminiModelDiscoveryTask = discoveryTask;
-            _ = discoveryTask.ContinueWith(completedTask =>
-            {
-                lock (_geminiModelLock)
-                {
-                    if (ReferenceEquals(_geminiModelDiscoveryTask, completedTask))
-                    {
-                        _geminiModelDiscoveryTask = null;
-                    }
-                }
-            }, TaskScheduler.Default);
-            return discoveryTask;
+            if (_geminiModelState?.KeyFingerprint != keyFingerprint)
+                _geminiModelState = new GeminiModelState(keyFingerprint);
+            return _geminiModelState;
         }
     }
 
-    private static async Task<IReadOnlyList<string>> DiscoverAndCacheGeminiModelsAsync(string key, string keyFingerprint)
+    private Task<IReadOnlyList<string>> StartGeminiDiscovery(string key, GeminiModelState state)
+    {
+        lock (_geminiModelLock)
+        {
+            var now = DateTime.UtcNow;
+            if (state.Discovery is { } discovery)
+            {
+                if (!discovery.IsCompleted) return discovery;
+                var lifetime = discovery.IsCompletedSuccessfully && discovery.Result.Count > 0
+                    ? TimeSpan.FromHours(6)
+                    : TimeSpan.FromMinutes(1);
+                if (now - state.DiscoveryStartedUtc < lifetime) return discovery;
+            }
+
+            state.DiscoveryStartedUtc = now;
+            state.Discovery = DiscoverGeminiModelsAsync(key);
+            return state.Discovery;
+        }
+    }
+
+    private static HttpRequestMessage CreateGeminiRequest(HttpMethod method, string url, string key)
+    {
+        var request = new HttpRequestMessage(method, url)
+        {
+            Version = HttpVersion.Version20,
+            VersionPolicy = HttpVersionPolicy.RequestVersionOrLower
+        };
+        request.Headers.Add("x-goog-api-key", key);
+        return request;
+    }
+
+    private async Task<IReadOnlyList<string>> DiscoverGeminiModelsAsync(string key)
     {
         IReadOnlyList<string> candidates = Array.Empty<string>();
         try
@@ -630,9 +647,8 @@ public class TranslationService
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
 
             const string listUrl = "https://generativelanguage.googleapis.com/v1beta/models";
-            using var listReq = new HttpRequestMessage(HttpMethod.Get, listUrl);
-            listReq.Headers.Add("x-goog-api-key", key);
-            using var listResp = await _httpClient.SendAsync(listReq, cts.Token).ConfigureAwait(false);
+            using var listReq = CreateGeminiRequest(HttpMethod.Get, listUrl, key);
+            using var listResp = await _geminiHttpClient.SendAsync(listReq, cts.Token).ConfigureAwait(false);
             if (listResp.IsSuccessStatusCode)
             {
                 var listJson = await listResp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
@@ -649,7 +665,7 @@ public class TranslationService
 
                         var methods = m?["supportedGenerationMethods"]?.AsArray();
                         bool supportsGen = methods?.Any(method => method?.GetValue<string>() == "generateContent") == true;
-                        if (supportsGen && mId.Contains("flash", StringComparison.OrdinalIgnoreCase))
+                        if (supportsGen)
                         {
                             availableModels.Add(mId);
                         }
@@ -661,100 +677,109 @@ public class TranslationService
         }
         catch { }
 
-        lock (_geminiModelLock)
-        {
-            if (string.Equals(_geminiModelKeyFingerprint, keyFingerprint, StringComparison.Ordinal))
-            {
-                if (candidates.Count > 0)
-                {
-                    _cachedGeminiModels = candidates;
-                    _cachedGeminiModel = candidates[0];
-                    _geminiModelCacheExpiresUtc = DateTime.UtcNow.AddHours(6);
-                }
-            }
-        }
-
         return candidates;
     }
 
-    private async Task<string> TranslateWithGeminiAsync(string text, string targetLang, string apiKey, CancellationToken cancellationToken)
+    private async Task<TranslationResult> TranslateWithGeminiAsync(string text, string targetLang, string apiKey, CancellationToken cancellationToken)
     {
         string key = (apiKey ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(key)) return "Gemini APIキーが設定されていません。設定画面で登録してください。";
+        if (string.IsNullOrWhiteSpace(key)) return new("Gemini APIキーが設定されていません。設定画面で登録してください。");
 
         string targetLangName = FormatAiTargetLanguage(targetLang);
-        Task<IReadOnlyList<string>> modelDiscoveryTask = GetGeminiModelsAsync(key);
-        IReadOnlyList<string> resolvedModels = modelDiscoveryTask.IsCompletedSuccessfully
-            ? modelDiscoveryTask.Result
-            : Array.Empty<string>();
-        var modelCandidates = resolvedModels.Count > 0
-            ? resolvedModels.ToList()
-            : BuildFastGeminiModelList(_cachedGeminiModel).Take(1).ToList();
+        var state = GetGeminiModelState(key);
         string lastError = "";
         var triedModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        async Task<string?> TryModelAsync(string model, bool disableThinking)
+        async Task<(string? Text, bool TryNextModel)> TryModelAsync(string model, bool skipFastThinking)
         {
-            string jsonPayload = BuildGeminiRequestPayload(model, targetLangName, text, disableThinking);
             string url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
-
-            using var request = new HttpRequestMessage(HttpMethod.Post, url);
-            request.Headers.Add("x-goog-api-key", key);
-            request.Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
-
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(TimeSpan.FromSeconds(6.5));
 
-            using var response = await _httpClient.SendAsync(request, cts.Token).ConfigureAwait(false);
-            if (response.IsSuccessStatusCode)
+            bool useFastThinking = !skipFastThinking && GetFastGeminiThinkingConfig(model) != null;
+            while (true)
             {
+                using var request = CreateGeminiRequest(HttpMethod.Post, url, key);
+                string payload = BuildGeminiRequestPayload(model, targetLangName, text, useFastThinking);
+                request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+
+                using var response = await _geminiHttpClient.SendAsync(request, cts.Token).ConfigureAwait(false);
                 var json = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
-                var node = JsonNode.Parse(json);
-                string? translated = node?["candidates"]?[0]?["content"]?["parts"]?[0]?["text"]?.GetValue<string>()?.Trim();
-                if (!string.IsNullOrWhiteSpace(translated))
+                if (response.IsSuccessStatusCode)
                 {
-                    _cachedGeminiModel = model;
-                    return translated;
+                    var candidates = JsonNode.Parse(json)?["candidates"]?.AsArray();
+                    var parts = candidates?.FirstOrDefault()?["content"]?["parts"]?.AsArray();
+                    string? translated = parts == null ? null : string.Concat(parts
+                        .Where(part => part?["thought"]?.GetValue<bool>() != true)
+                        .Select(part => part?["text"]?.GetValue<string>())).Trim();
+                    if (!string.IsNullOrWhiteSpace(translated))
+                    {
+                        lock (_geminiModelLock)
+                        {
+                            if (state.SuccessfulModel != model || state.SuccessfulModelExpiresUtc <= DateTime.UtcNow)
+                                state.SuccessfulModelExpiresUtc = DateTime.UtcNow.AddMinutes(5);
+                            state.SuccessfulModel = model;
+                            state.SuccessfulModelUsesFastThinking = useFastThinking;
+                        }
+                        return (translated, false);
+                    }
+
+                    lastError = $"翻訳結果を受信できませんでした ({model})";
+                    return (null, false);
                 }
-                return null;
-            }
 
-            string errBody = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+                if (useFastThinking && response.StatusCode == HttpStatusCode.BadRequest
+                    && json.Contains("thinking", StringComparison.OrdinalIgnoreCase))
+                {
+                    useFastThinking = false;
+                    continue;
+                }
 
-            // thinkingConfig 未対応の 400 のみ thinkingConfig なしで1回だけ即時リトライ
-            if (disableThinking && response.StatusCode == HttpStatusCode.BadRequest &&
-                errBody.Contains("thinking", StringComparison.OrdinalIgnoreCase))
-            {
-                return await TryModelAsync(model, disableThinking: false).ConfigureAwait(false);
-            }
-
-            try
-            {
-                var errNode = JsonNode.Parse(errBody);
-                string? msg = errNode?["error"]?["message"]?.GetValue<string>();
-                lastError = !string.IsNullOrEmpty(msg) ? $"{msg} ({model})" : $"HTTP {(int)response.StatusCode} ({model})";
-            }
-            catch
-            {
                 lastError = $"HTTP {(int)response.StatusCode} ({model})";
-            }
+                try
+                {
+                    string? message = JsonNode.Parse(json)?["error"]?["message"]?.GetValue<string>();
+                    if (!string.IsNullOrWhiteSpace(message)) lastError = $"{message} ({model})";
+                }
+                catch (JsonException) { }
 
-            return null;
+                return (null, response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.RequestTimeout
+                    or HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500);
+            }
         }
 
-        // 1. 起動直後に models.list が未完了でも、既知の1候補だけは直ちに試す。
-        //    利用不能モデルを複数回 6 秒以上待つ初回総当たりを避ける。
-        foreach (var model in modelCandidates)
+        while (triedModels.Count < MaxGeminiModelAttempts)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            string? preferred;
+            bool preferredUsesFastThinking;
+            IReadOnlyList<string> discovered;
+            lock (_geminiModelLock)
+            {
+                preferred = state.SuccessfulModelExpiresUtc > DateTime.UtcNow ? state.SuccessfulModel : null;
+                preferredUsesFastThinking = state.SuccessfulModelUsesFastThinking;
+                discovered = state.Discovery is { IsCompletedSuccessfully: true } completed
+                    ? completed.Result
+                    : Array.Empty<string>();
+            }
+
+            // Start with a known model even when the model list is still being fetched.
+            var models = BuildPreferredGeminiModelList(DefaultGeminiModels.Concat(discovered));
+            if (preferred != null) models.Insert(0, preferred);
+            string? model = models.FirstOrDefault(candidate => !triedModels.Contains(candidate));
+            if (model == null) break;
             triedModels.Add(model);
+
             try
             {
-                string? result = await TryModelAsync(model, disableThinking: true).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(result))
+                var (result, tryNextModel) = await TryModelAsync(
+                    model, skipFastThinking: model == preferred && !preferredUsesFastThinking).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (result != null)
                 {
-                    return result;
+                    return ParseAiTranslation(result);
                 }
+                if (!tryNextModel) break;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -764,43 +789,18 @@ public class TranslationService
             {
                 lastError = $"{ex.Message} ({model})";
             }
+
+            if (triedModels.Count < MaxGeminiModelAttempts)
+                _ = StartGeminiDiscovery(key, state);
         }
 
-        // 2. 利用可能モデル一覧を待ち、最新の安定 Flash / Flash-Lite を優先して続行する。
-        if (resolvedModels.Count == 0)
-        {
-            resolvedModels = await modelDiscoveryTask.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        foreach (var model in resolvedModels)
-        {
-            if (!triedModels.Add(model)) continue;
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                string? result = await TryModelAsync(model, disableThinking: true).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(result))
-                {
-                    return result;
-                }
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                lastError = $"{ex.Message} ({model})";
-            }
-        }
-
-        return $"[Gemini 翻訳エラー] {lastError}";
+        return new($"[Gemini 翻訳エラー] {lastError}");
     }
 
-    private async Task<string> TranslateWithOpenAiAsync(string text, string targetLang, string apiKey, CancellationToken cancellationToken)
+    private async Task<TranslationResult> TranslateWithOpenAiAsync(string text, string targetLang, string apiKey, CancellationToken cancellationToken)
     {
         string key = (apiKey ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(key)) return "OpenAI APIキーが設定されていません。設定画面で登録してください。";
+        if (string.IsNullOrWhiteSpace(key)) return new("OpenAI APIキーが設定されていません。設定画面で登録してください。");
 
         try
         {
@@ -811,7 +811,7 @@ public class TranslationService
                 model = "gpt-4o-mini",
                 messages = new[]
                 {
-                    new { role = "system", content = $"Translate into {targetLangName}. Output only the translation." },
+                    new { role = "system", content = BuildAiInstruction(targetLangName) },
                     new { role = "user", content = text }
                 },
                 temperature = 0.1
@@ -833,17 +833,18 @@ public class TranslationService
                 {
                     var errNode = JsonNode.Parse(errBody);
                     string? msg = errNode?["error"]?["message"]?.GetValue<string>();
-                    return $"[OpenAI 翻訳エラー HTTP {(int)response.StatusCode}] {(msg ?? errBody)}";
+                    return new($"[OpenAI 翻訳エラー HTTP {(int)response.StatusCode}] {(msg ?? errBody)}");
                 }
                 catch
                 {
-                    return $"[OpenAI 翻訳エラー HTTP {(int)response.StatusCode}] {errBody}";
+                    return new($"[OpenAI 翻訳エラー HTTP {(int)response.StatusCode}] {errBody}");
                 }
             }
 
             var json = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
             var node = JsonNode.Parse(json);
-            return node?["choices"]?[0]?["message"]?["content"]?.GetValue<string>()?.Trim() ?? text;
+            string? translated = node?["choices"]?[0]?["message"]?["content"]?.GetValue<string>()?.Trim();
+            return string.IsNullOrWhiteSpace(translated) ? new(text) : ParseAiTranslation(translated);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -851,7 +852,7 @@ public class TranslationService
         }
         catch (Exception ex)
         {
-            return $"[OpenAI 翻訳エラー] {ex.Message}";
+            return new($"[OpenAI 翻訳エラー] {ex.Message}");
         }
     }
 }

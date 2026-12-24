@@ -150,6 +150,7 @@
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
                 <!-- 翻訳テキスト表示 -->
@@ -178,6 +179,16 @@
                              VerticalAlignment="Center"
                              FocusVisualStyle="{x:Null}"/>
                 </ScrollViewer>
+
+                <TextBlock x:Name="TranslationLanguages"
+                           Grid.Row="1"
+                           Grid.ColumnSpan="3"
+                           Margin="0,4,0,0"
+                           FontSize="11"
+                           FontFamily="{loc:LocFont}"
+                           Foreground="{DynamicResource PillIconBrush}"
+                           TextWrapping="Wrap"
+                           Visibility="Collapsed"/>
 
                 <!-- 区切り線（短文時は縦・長文時は横） -->
                 <Border x:Name="ActionDivider"

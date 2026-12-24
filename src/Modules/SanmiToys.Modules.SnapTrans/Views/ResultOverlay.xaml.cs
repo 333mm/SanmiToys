@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -150,6 +151,55 @@ public partial class ResultOverlay : Window
             if (_isPinned || _isClosing) return;
             SafeClose();
         };
+    }
+
+    internal ResultOverlay(TranslationResult result, TextToSpeechService? ttsService)
+        : this(result.Text, ttsService)
+    {
+        if (result.TargetLanguage == null || TranslationService.IsErrorResult(result.Text)) return;
+
+        TranslationLanguages.Text = $"{GetLanguageName(result.SourceLanguage)} → {GetLanguageName(result.TargetLanguage)}";
+        TranslationLanguages.Visibility = Visibility.Visible;
+    }
+
+    private static string GetLanguageName(string? languageCode)
+    {
+        var localization = LocalizationService.Instance;
+        string unknown = localization["SnapTrans_UnknownLanguage"];
+        if (string.IsNullOrWhiteSpace(languageCode)
+            || languageCode.Equals("und", StringComparison.OrdinalIgnoreCase)
+            || languageCode.Equals("auto", StringComparison.OrdinalIgnoreCase))
+            return unknown;
+
+        try
+        {
+            var culture = CultureInfo.GetCultureInfo(TranslationService.ResolveTargetLanguage(languageCode));
+            if (localization.EffectiveLanguageCode == "ja")
+            {
+                return culture.Name switch
+                {
+                    "zh-Hans" => "中国語（簡体字）",
+                    "zh-Hant" => "中国語（繁体字）",
+                    _ => culture.TwoLetterISOLanguageName switch
+                    {
+                        "ja" => "日本語",
+                        "en" => "英語",
+                        "zh" => "中国語",
+                        "ko" => "韓国語",
+                        "de" => "ドイツ語",
+                        "fr" => "フランス語",
+                        "es" => "スペイン語",
+                        _ => culture.DisplayName
+                    }
+                };
+            }
+
+            return culture.DisplayName;
+        }
+        catch (CultureNotFoundException)
+        {
+            return unknown;
+        }
     }
 
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
@@ -426,12 +476,16 @@ public partial class ResultOverlay : Window
         bool useHorizontal = ShouldUseHorizontalLayout(_text, preliminary.MaxWidth);
         ApplyCompactLayout(useHorizontal);
 
+        double chromeHeight = useHorizontal ? HorizontalChromeHeightOverheadDip : VerticalChromeHeightOverheadDip;
+        if (TranslationLanguages.Visibility == Visibility.Visible)
+            chromeHeight += 18.0;
+
         var (maxW, maxH, maxScrollH) = CalculateMaxOverlayDimensions(
             workAreaDipWidth,
             workAreaDipHeight,
             ScreenMarginDip,
             MinWidth,
-            chromeHeightDip: useHorizontal ? HorizontalChromeHeightOverheadDip : VerticalChromeHeightOverheadDip);
+            chromeHeightDip: chromeHeight);
 
         this.MaxWidth = maxW;
         this.MaxHeight = maxH;
@@ -472,7 +526,7 @@ public partial class ResultOverlay : Window
             Grid.SetColumn(ResultScrollViewer, 0);
             Grid.SetColumnSpan(ResultScrollViewer, 3);
 
-            Grid.SetRow(ActionDivider, 1);
+            Grid.SetRow(ActionDivider, 2);
             Grid.SetColumn(ActionDivider, 0);
             Grid.SetColumnSpan(ActionDivider, 3);
             ActionDivider.Width = double.NaN;
@@ -480,7 +534,7 @@ public partial class ResultOverlay : Window
             ActionDivider.Margin = new Thickness(0, 9, 0, 6);
             ActionDivider.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
 
-            Grid.SetRow(ActionPanel, 2);
+            Grid.SetRow(ActionPanel, 3);
             Grid.SetColumn(ActionPanel, 0);
             Grid.SetColumnSpan(ActionPanel, 3);
             ActionPanel.VerticalAlignment = VerticalAlignment.Center;
