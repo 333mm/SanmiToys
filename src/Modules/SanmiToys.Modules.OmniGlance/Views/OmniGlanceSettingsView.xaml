@@ -169,6 +169,24 @@
                         </Border>
                         <TextBlock Text="{loc:Loc OmniGlance_AppearanceSection}" Style="{DynamicResource SettingsHeadingText}"/>
                     </DockPanel>
+                    <Grid Margin="18,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{loc:Loc OmniGlance_Theme}" FontSize="13.5" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Margin="0,0,16,0" TextWrapping="Wrap"/>
+                        <Border Grid.Column="1" Style="{DynamicResource SettingsSegmentTrack}">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="StandardThemeRadio" Style="{DynamicResource SettingsSegmentButton}"
+                                             Content="{loc:Loc OmniGlance_ThemeStandard}" GroupName="IslandThemeGroup" Checked="OnThemeChanged"/>
+                                <RadioButton x:Name="LiquidGlassThemeRadio" Style="{DynamicResource SettingsSegmentButton}"
+                                             Content="Liquid Glass" GroupName="IslandThemeGroup" Checked="OnThemeChanged"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
+
                     <!-- 表示モード -->
                     <Grid Margin="18,14">
                         <Grid.ColumnDefinitions>

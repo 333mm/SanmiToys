@@ -455,6 +455,7 @@ public class OmniGlanceModule : IToyModule
             return new IslandAlertInfo
             {
                 Type = IslandAlertType.ChargingStarted,
+                DeviceName = device.Name,
                 Title = loc["OmniGlance_Alert_ChargingStartedTitle"],
                 Message = string.Format(loc["OmniGlance_Alert_ChargingStartedFormat"], device.Name, device.BatteryLevel),
                 LevelText = device.BatteryText,
@@ -469,6 +470,7 @@ public class OmniGlanceModule : IToyModule
         return new IslandAlertInfo
         {
             Type = isCompleted ? IslandAlertType.ChargingCompleted : IslandAlertType.ChargingStopped,
+            DeviceName = device.Name,
             Title = isCompleted
                 ? loc["OmniGlance_Alert_ChargingCompletedTitle"]
                 : loc["OmniGlance_Alert_ChargingStoppedTitle"],
@@ -502,6 +504,7 @@ public class OmniGlanceModule : IToyModule
         return new IslandAlertInfo
         {
             Type = device.IsCriticalBattery ? IslandAlertType.CriticalBattery : IslandAlertType.LowBattery,
+            DeviceName = device.Name,
             Title = title,
             Message = message,
             LevelText = device.BatteryText,

@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using SanmiToys.Core;
+using SanmiToys.Core.Helpers;
 using SanmiToys.Core.Interfaces;
 using SanmiToys.Core.Services;
 using SanmiToys.Host.Services;
@@ -15,6 +18,7 @@ using SanmiToys.Modules.SwiftVolume;
 using SanmiToys.Modules.OmniGlance;
 using Velopack;
 using Wpf.Ui.Appearance;
+using ButtonBase = System.Windows.Controls.Primitives.ButtonBase;
 
 namespace SanmiToys.Host;
 
@@ -157,6 +161,9 @@ public partial class App : System.Windows.Application
             new MouseWheelEventHandler(OnGlobalScrollViewerPreviewMouseWheel),
             true);
 
+        EventManager.RegisterClassHandler(
+            typeof(ButtonBase), ButtonBase.ClickEvent, new RoutedEventHandler(OnButtonClick), true);
+
         base.OnStartup(e);
 
         FreezeWatchdogService.Start(this.Dispatcher);
@@ -267,6 +274,23 @@ public partial class App : System.Windows.Application
                 AppLogger.Error("Host", "Startup module runner error", ex);
             }
         }, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    private static void OnButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ButtonBase button || !ReferenceEquals(e.OriginalSource, button)
+            || !button.IsVisible || !UiAnimationHelper.IsAnimationEnabled)
+            return;
+
+        // テンプレート独自の変形や、個別にアニメーションするボタンを優先する。
+        if (button is RepeatButton || button.RenderTransform != Transform.Identity
+            && button.RenderTransform is not TransformGroup
+            {
+                Children: [ScaleTransform { HasAnimatedProperties: true }, RotateTransform, TranslateTransform]
+            })
+            return;
+
+        UiAnimationHelper.AnimatePop(button, fromScale: button is ToggleButton ? 0.94 : 0.97, durationMs: 160);
     }
 
     private static void OnGlobalScrollViewerPreviewMouseWheel(object sender, MouseWheelEventArgs e)

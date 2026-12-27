@@ -11,6 +11,12 @@ public enum IslandOrientation
     Box
 }
 
+public enum IslandTheme
+{
+    Standard,
+    LiquidGlass
+}
+
 public enum IslandColorMode
 {
     Color,
@@ -66,6 +72,7 @@ public class OmniGlanceSettings
     // --- 新配置体系 ---
     public IslandOrientation Orientation { get; set; } = IslandOrientation.Horizontal;
     public IslandColorMode ColorMode { get; set; } = IslandColorMode.Color;
+    public IslandTheme Theme { get; set; } = IslandTheme.Standard;
     public bool ShowBadgeBackground { get; set; } = false;
     public bool HasMigratedToSlots { get; set; } = false; // 新体系マイグレーション完了フラグ
 

@@ -20,6 +20,7 @@ public class IslandAlertInfo
     public IslandAlertType Type { get; set; } = IslandAlertType.LowBattery;
     public string Title { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
+    public string? DeviceName { get; set; }
     public string LevelText { get; set; } = string.Empty;
     public string BadgeText { get; set; } = "WARN";
     public SymbolRegular Symbol { get; set; } = SymbolRegular.Warning24;

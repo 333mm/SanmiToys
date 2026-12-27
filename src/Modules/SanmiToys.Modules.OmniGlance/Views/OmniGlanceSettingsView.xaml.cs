@@ -115,6 +115,8 @@ public partial class OmniGlanceSettingsView : UserControl
 
         InitMonitorCombo();
         UpdatePositionUi();
+        LiquidGlassThemeRadio.IsChecked = s.Theme == IslandTheme.LiquidGlass;
+        StandardThemeRadio.IsChecked = s.Theme != IslandTheme.LiquidGlass;
         ColorModeRadio.IsChecked = s.ColorMode == IslandColorMode.Color;
         MonochromeModeRadio.IsChecked = s.ColorMode == IslandColorMode.Monochrome;
         ShowBadgeBackgroundSwitch.IsChecked = s.ShowBadgeBackground;
@@ -742,6 +744,15 @@ public partial class OmniGlanceSettingsView : UserControl
         _module.Settings.HasMigratedToSlots = true;
 
         UpdatePositionUi();
+        Save();
+    }
+
+    private void OnThemeChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing || _isUpdatingUi) return;
+        _module.Settings.Theme = LiquidGlassThemeRadio.IsChecked == true
+            ? IslandTheme.LiquidGlass
+            : IslandTheme.Standard;
         Save();
     }
 

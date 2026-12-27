@@ -14,6 +14,39 @@ namespace SanmiToys.Tests;
 /// </summary>
 public class PerformanceOptimizationTests
 {
+    [Theory]
+    [InlineData(0f, 0.8f)]
+    [InlineData(1f, 0.2f)]
+    public void SwiftVolume_MeterResponseDependsOnElapsedTimeRatherThanFrameCount(float start, float target)
+    {
+        var frame = new MeterEnvelope(1000f / 60f);
+        float level = start;
+        for (int i = 0; i < 6; i++)
+        {
+            float next = frame.Advance(level, target);
+            Assert.InRange(next, Math.Min(level, target), Math.Max(level, target));
+            level = next;
+        }
+
+        Assert.Equal(new MeterEnvelope(100f).Advance(start, target), level, 5);
+    }
+
+    [Fact]
+    public void SwiftVolume_MeterSettlesAtConstantLevelAndReachesZeroInSilence()
+    {
+        var frame = new MeterEnvelope(1000f / 60f);
+        float target = MeterEnvelope.Target(0.4f);
+        float level = 0f;
+        for (int i = 0; i < 30; i++) level = frame.Advance(level, target);
+        Assert.Equal(target, level);
+        Assert.Equal(target, frame.Advance(level, target));
+
+        for (int i = 0; i < 60; i++) level = frame.Advance(level, 0f);
+        Assert.Equal(0f, level);
+        Assert.Equal(0f, MeterEnvelope.Target(float.NaN));
+        Assert.Equal(1f, MeterEnvelope.Target(1f));
+    }
+
     [Fact]
     public void GlobalMouseHookService_RegisterAndUnregister_Succeeds()
     {

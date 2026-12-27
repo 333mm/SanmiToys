@@ -49,11 +49,13 @@ public partial class MixerWindow : Window
     private DispatcherTimer? _focusMonitorTimer;
     private DateTime _lastShowTime = DateTime.MinValue;
 
-    private float _smoothedOutputPeak = 0f;
-    private float _smoothedInputPeak = 0f;
-    private volatile float _latestOutputRawPeak = 0f;
-    private volatile float _latestInputRawPeak = 0f;
-    private int _isMeterSampling = 0;
+    private float _outputTarget;
+    private float _inputTarget;
+    private bool _isMeterSampling;
+    private bool _isRenderingMeters;
+    private int _meterGeneration;
+    private TimeSpan? _lastMeterFrame;
+    private readonly List<(SessionMeterItem Item, SafeAudioSession Session, float Peak)> _meterSamples = new();
 
     private bool _isUpdatingUi = false;
     private bool _isExpanded = false;
@@ -85,9 +87,7 @@ public partial class MixerWindow : Window
         public SafeAudioSession Session { get; set; } = null!;
         public Border MeterBar { get; set; } = null!;
         public System.Windows.Media.ScaleTransform MeterScale { get; set; } = null!;
-        public Grid Container { get; set; } = null!;
-        public float SmoothedPeak { get; set; }
-        public volatile float LatestRawPeak;
+        public float Target;
     }
 
     private readonly List<SessionMeterItem> _sessionMeters = new();
@@ -113,6 +113,7 @@ public partial class MixerWindow : Window
             else
             {
                 theme.ThemeChanged -= OnMixerThemeChanged;
+                ResetMeters();
                 if (_isResizing) StopMixerAnimation();
             }
         };
@@ -152,132 +153,7 @@ public partial class MixerWindow : Window
         });
 
         _meterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
-        _meterTimer.Tick += (s, e) =>
-        {
-            if (!this.IsVisible) return;
-            try
-            {
-                // COM ピーク読み取りをバックグラウンドへオフロードし、デバイス切断時の UI スレッドフリーズを根絶
-                if (Interlocked.CompareExchange(ref _isMeterSampling, 1, 0) == 0)
-                {
-                    string? outId = _currentOutputDevice?.Id;
-                    string? inId = _currentInputDevice?.Id;
-                    var meterItemsSnapshot = _sessionMeters.ToArray();
-
-                    System.Threading.Tasks.Task.Run(() =>
-                    {
-                        try
-                        {
-                            _latestOutputRawPeak = !string.IsNullOrEmpty(outId) ? _meteringService.GetPeakLevel(outId) : 0f;
-                            _latestInputRawPeak = !string.IsNullOrEmpty(inId) ? _meteringService.GetPeakLevel(inId) : 0f;
-
-                            for (int i = 0; i < meterItemsSnapshot.Length; i++)
-                            {
-                                var item = meterItemsSnapshot[i];
-                                float raw = 0f;
-                                var controls = item.Session.Controls;
-                                if (controls.Count > 0)
-                                {
-                                    for (int cIdx = 0; cIdx < controls.Count; cIdx++)
-                                    {
-                                        var ctrl = controls[cIdx];
-                                        lock (_faultedControls)
-                                        {
-                                            if (_faultedControls.Contains(ctrl)) continue;
-                                        }
-                                        try
-                                        {
-                                            if (ctrl.AudioMeterInformation != null)
-                                            {
-                                                float v = ctrl.AudioMeterInformation.MasterPeakValue;
-                                                if (v > raw) raw = v;
-                                            }
-                                        }
-                                        catch
-                                        {
-                                            lock (_faultedControls)
-                                            {
-                                                _faultedControls.Add(ctrl);
-                                            }
-                                        }
-                                    }
-                                }
-                                else if (item.Session.Control is { } singleCtrl)
-                                {
-                                    bool isFaulted;
-                                    lock (_faultedControls) { isFaulted = _faultedControls.Contains(singleCtrl); }
-                                    if (!isFaulted)
-                                    {
-                                        try
-                                        {
-                                            if (singleCtrl.AudioMeterInformation != null)
-                                            {
-                                                raw = singleCtrl.AudioMeterInformation.MasterPeakValue;
-                                            }
-                                        }
-                                        catch
-                                        {
-                                            lock (_faultedControls) { _faultedControls.Add(singleCtrl); }
-                                        }
-                                    }
-                                }
-                                item.LatestRawPeak = raw;
-                            }
-                        }
-                        catch { }
-                        finally
-                        {
-                            Interlocked.Exchange(ref _isMeterSampling, 0);
-                        }
-                    });
-                }
-
-                if (_currentOutputDevice != null)
-                {
-                    float raw = Math.Min(1.0f, _latestOutputRawPeak * 1.5f);
-                    if (raw > _smoothedOutputPeak)
-                    {
-                        _smoothedOutputPeak = _smoothedOutputPeak + (raw - _smoothedOutputPeak) * 0.65f;
-                    }
-                    else
-                    {
-                        _smoothedOutputPeak = Math.Max(0f, _smoothedOutputPeak * 0.90f - 0.002f);
-                    }
-                    OutputPeakLevel = _smoothedOutputPeak;
-                }
-                if (_currentInputDevice != null)
-                {
-                    float raw = Math.Min(1.0f, _latestInputRawPeak * 1.5f);
-                    if (raw > _smoothedInputPeak)
-                    {
-                        _smoothedInputPeak = _smoothedInputPeak + (raw - _smoothedInputPeak) * 0.65f;
-                    }
-                    else
-                    {
-                        _smoothedInputPeak = Math.Max(0f, _smoothedInputPeak * 0.90f - 0.002f);
-                    }
-                    InputPeakLevel = _smoothedInputPeak;
-                }
-
-                // 各アプリセッションのピークメーター更新（UIスレッドは純粋に描画のみ）
-                for (int i = 0; i < _sessionMeters.Count; i++)
-                {
-                    var item = _sessionMeters[i];
-                    float raw = Math.Min(1.0f, item.LatestRawPeak * 1.5f);
-                    if (raw > item.SmoothedPeak)
-                    {
-                        item.SmoothedPeak = item.SmoothedPeak + (raw - item.SmoothedPeak) * 0.65f;
-                    }
-                    else
-                    {
-                        item.SmoothedPeak = Math.Max(0f, item.SmoothedPeak * 0.90f - 0.002f);
-                    }
-
-                    item.MeterScale.ScaleX = item.SmoothedPeak;
-                }
-            }
-            catch { }
-        };
+        _meterTimer.Tick += OnMeterTick;
 
         _sessionWatchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _sessionWatchTimer.Tick += (s, e) =>
@@ -963,10 +839,146 @@ public partial class MixerWindow : Window
         }
     }
 
+    private async void OnMeterTick(object? sender, EventArgs e)
+    {
+        if (!IsVisible || _isMeterSampling) return;
+
+        _isMeterSampling = true;
+        int generation = _meterGeneration;
+        string? outputId = _currentOutputDevice?.Id;
+        string? inputId = _currentInputDevice?.Id;
+        try
+        {
+            // UI スレッドで表示中のセッションだけを確定し、前回の配列領域を再利用する。
+            foreach (var item in _sessionMeters)
+            {
+                if (item.MeterBar.IsVisible)
+                    _meterSamples.Add((item, item.Session, 0f));
+                else
+                    item.Target = 0f;
+            }
+
+            var peaks = await Task.Run(() =>
+            {
+                float output = _meteringService.GetPeakLevel(outputId ?? "");
+                float input = _meteringService.GetPeakLevel(inputId ?? "");
+                for (int i = 0; i < _meterSamples.Count; i++)
+                {
+                    var sample = _meterSamples[i];
+                    sample.Peak = ReadSessionPeak(sample.Session);
+                    _meterSamples[i] = sample;
+                }
+                return (output, input);
+            });
+
+            if (generation != _meterGeneration || !IsVisible) return;
+            _outputTarget = outputId == _currentOutputDevice?.Id ? MeterEnvelope.Target(peaks.output) : 0f;
+            _inputTarget = inputId == _currentInputDevice?.Id ? MeterEnvelope.Target(peaks.input) : 0f;
+            bool needsRendering = _outputTarget != OutputPeakLevel || _inputTarget != InputPeakLevel;
+            foreach (var sample in _meterSamples)
+            {
+                sample.Item.Target = MeterEnvelope.Target(sample.Peak);
+                needsRendering |= sample.Item.Target != (float)sample.Item.MeterScale.ScaleX;
+            }
+
+            if (needsRendering && !_isRenderingMeters)
+            {
+                _isRenderingMeters = true;
+                System.Windows.Media.CompositionTarget.Rendering += RenderMeters;
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Meter sampling failed: {ex.Message}");
+        }
+        finally
+        {
+            _meterSamples.Clear();
+            _isMeterSampling = false;
+        }
+    }
+
+    private float ReadSessionPeak(SafeAudioSession session)
+    {
+        var controls = session.Controls;
+        if (controls.Count == 0)
+            return session.Control is { } single ? ReadControlPeak(single) : 0f;
+
+        float peak = 0;
+        for (int i = 0; i < controls.Count; i++)
+            peak = Math.Max(peak, ReadControlPeak(controls[i]));
+        return peak;
+    }
+
+    private float ReadControlPeak(AudioSessionControl control)
+    {
+        lock (_faultedControls)
+        {
+            if (_faultedControls.Contains(control)) return 0f;
+        }
+        try
+        {
+            return control.AudioMeterInformation?.MasterPeakValue ?? 0f;
+        }
+        catch
+        {
+            lock (_faultedControls) _faultedControls.Add(control);
+            return 0f;
+        }
+    }
+
+    private void RenderMeters(object? sender, EventArgs e)
+    {
+        if (e is not System.Windows.Media.RenderingEventArgs frame) return;
+        var elapsed = _lastMeterFrame.HasValue
+            ? frame.RenderingTime - _lastMeterFrame.Value
+            : TimeSpan.FromMilliseconds(16.67);
+        // 高リフレッシュレートの画面でも描画は約 60 Hz に抑える。
+        if (elapsed.TotalMilliseconds < 15) return;
+        _lastMeterFrame = frame.RenderingTime;
+        var envelope = new MeterEnvelope((float)elapsed.TotalMilliseconds);
+
+        float output = envelope.Advance(OutputPeakLevel, _outputTarget);
+        float input = envelope.Advance(InputPeakLevel, _inputTarget);
+        if (OutputPeakLevel != output) OutputPeakLevel = output;
+        if (InputPeakLevel != input) InputPeakLevel = input;
+
+        bool moving = output != _outputTarget || input != _inputTarget;
+        foreach (var item in _sessionMeters)
+        {
+            float previous = (float)item.MeterScale.ScaleX;
+            float next = envelope.Advance(previous, item.Target);
+            if (next != previous) item.MeterScale.ScaleX = next;
+            moving |= next != item.Target;
+        }
+        if (!moving) StopMeterRendering();
+    }
+
+    private void StopMeterRendering()
+    {
+        if (!_isRenderingMeters) return;
+        System.Windows.Media.CompositionTarget.Rendering -= RenderMeters;
+        _isRenderingMeters = false;
+        _lastMeterFrame = null;
+    }
+
+    private void ResetMeters()
+    {
+        _meterTimer.Stop();
+        _meterGeneration++;
+        StopMeterRendering();
+        _outputTarget = _inputTarget = 0;
+        OutputPeakLevel = InputPeakLevel = 0;
+        foreach (var item in _sessionMeters)
+        {
+            item.Target = 0;
+            item.MeterScale.ScaleX = 0;
+        }
+    }
+
     private void CloseWindowSafely()
     {
         StopFocusMonitor();
-        _meterTimer.Stop();
         _sessionWatchTimer.Stop();
         Interlocked.Exchange(ref _isSessionWatchRunning, 0);
 
@@ -985,10 +997,6 @@ public partial class MixerWindow : Window
         _isExpanded = false;
         ExpandedPanel.Visibility = Visibility.Collapsed;
         ExpandButton.Foreground = (System.Windows.Media.Brush)FindResource("TextFillColorPrimaryBrush");
-        OutputPeakLevel = 0f;
-        InputPeakLevel = 0f;
-        _smoothedOutputPeak = 0f;
-        _smoothedInputPeak = 0f;
         SwiftVolumeSettingsHelper.SaveSettingsImmediately(_settingsAccessor());
     }
 
@@ -1674,9 +1682,7 @@ public partial class MixerWindow : Window
         {
             Session = capturedSession,
             MeterBar = meterBar,
-            MeterScale = meterScale,
-            Container = sliderContainer,
-            SmoothedPeak = 0f
+            MeterScale = meterScale
         });
 
         // 子セッション展開（同一プロセスのセッションが複数ある場合、アイコン上に小さな展開ボタンを配置）
@@ -1791,9 +1797,7 @@ public partial class MixerWindow : Window
                 {
                     Session = capturedChild,
                     MeterBar = childMeterBar,
-                    MeterScale = childMeterScale,
-                    Container = childSliderContainer,
-                    SmoothedPeak = 0f
+                    MeterScale = childMeterScale
                 });
             }
 

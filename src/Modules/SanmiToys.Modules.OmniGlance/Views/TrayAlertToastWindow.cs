@@ -161,7 +161,7 @@ public sealed class TrayAlertToastWindow : Window
         {
             Width = 34,
             Height = 34,
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(17),
             Background = new SolidColorBrush(Color.FromArgb(0x36, 255, 255, 255)),
             Margin = new Thickness(0, 0, 12, 0),
             VerticalAlignment = VerticalAlignment.Center,
@@ -206,8 +206,9 @@ public sealed class TrayAlertToastWindow : Window
         };
         var levelBadge = new Border
         {
-            CornerRadius = new CornerRadius(9),
-            Padding = new Thickness(9, 4, 9, 4),
+            Height = 34,
+            CornerRadius = new CornerRadius(17),
+            Padding = new Thickness(9, 0, 9, 0),
             Background = new SolidColorBrush(Color.FromArgb(0x36, 255, 255, 255)),
             VerticalAlignment = VerticalAlignment.Center,
             Child = _levelText

@@ -430,11 +430,36 @@ public partial class OmniIslandWindow : Window
         }
     }
 
-    private void ResetPillBackground()
+    private void ResetPillBackground(Color? alertColor = null)
     {
         var settings = _getSettings();
         byte alpha = (byte)Math.Clamp((int)(settings.Opacity * 255), 1, 255);
-        IslandPill.Background = new SolidColorBrush(Color.FromArgb(alpha, 11, 12, 14));
+        if (settings.Theme == IslandTheme.LiquidGlass)
+        {
+            // 透過ウィンドウ上で、上辺の反射と下辺の透過光を描く。
+            var glass = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+            var highlight = alertColor ?? Color.FromRgb(98, 113, 133);
+            glass.GradientStops.Add(new GradientStop(Color.FromArgb(176, highlight.R, highlight.G, highlight.B), 0));
+            glass.GradientStops.Add(new GradientStop(Color.FromArgb(202, 28, 36, 49), 0.22));
+            glass.GradientStops.Add(new GradientStop(Color.FromArgb(211, 13, 19, 29), 0.78));
+            glass.GradientStops.Add(new GradientStop(Color.FromArgb(174, 58, 72, 88), 1));
+            glass.Opacity = alpha / 255.0;
+            glass.Freeze();
+
+            var rim = new LinearGradientBrush(Colors.White, Colors.Transparent, 90);
+            rim.GradientStops[0].Color = Color.FromArgb(190, 255, 255, 255);
+            rim.GradientStops[1].Color = alertColor ?? Color.FromArgb(105, 218, 235, 255);
+            rim.GradientStops.Add(new GradientStop(Color.FromArgb(42, 255, 255, 255), 0.5));
+            rim.Opacity = glass.Opacity;
+            rim.Freeze();
+            IslandPill.Background = glass;
+            IslandPill.BorderBrush = rim;
+            IslandPill.BorderThickness = new Thickness(1);
+            return;
+        }
+
+        var background = alertColor ?? Color.FromRgb(11, 12, 14);
+        IslandPill.Background = new SolidColorBrush(Color.FromArgb(alpha, background.R, background.G, background.B));
         IslandPill.BorderThickness = new Thickness(0);
         IslandPill.BorderBrush = Brushes.Transparent;
     }
@@ -464,8 +489,7 @@ public partial class OmniIslandWindow : Window
         CompactStackPanel.Visibility = (!isVertical && !isBox) ? Visibility.Visible : Visibility.Collapsed;
         CompactVerticalPanel.Visibility = isVertical ? Visibility.Visible : Visibility.Collapsed;
         CompactBoxPanel.Visibility = isBox ? Visibility.Visible : Visibility.Collapsed;
-        AlertHorizontalPanel.Visibility = !isVertical ? Visibility.Visible : Visibility.Collapsed;
-        AlertVerticalPanel.Visibility = isVertical ? Visibility.Visible : Visibility.Collapsed;
+        ConfigureAlertLayout(isVertical);
 
         ClockCompactSection.Visibility = settings.ShowClock ? Visibility.Visible : Visibility.Collapsed;
         ClockVerticalSection.Visibility = settings.ShowClock ? Visibility.Visible : Visibility.Collapsed;
@@ -1095,13 +1119,34 @@ public partial class OmniIslandWindow : Window
         return CalculateExpandedWindowRect(sb, settings, scale, pillW, pillH, compactLeft, compactTop, cpW, cpH);
     }
 
+    private static (double Width, double Height) GetAlertSize(bool vertical) =>
+        vertical ? (264, 76) : (290, 38);
+
+    private void ConfigureAlertLayout(bool vertical)
+    {
+        // 縦型では通知中のみ画面端から内側に広げ、警告とデバイス名を2行で表示する。
+        AlertPanel.Height = vertical ? 44 : 28;
+        AlertIconBorder.Width = AlertIconBorder.Height = vertical ? 34 : 28;
+        AlertIconBorder.CornerRadius = new CornerRadius(vertical ? 17 : 14);
+        AlertIcon.FontSize = vertical ? 21 : 16;
+        AlertTextPanel.Height = vertical ? 40 : 28;
+        AlertTitleText.FontSize = vertical ? 13 : 12;
+        AlertMessageText.FontSize = vertical ? 12 : 11;
+        AlertLevelText.FontSize = vertical ? 22 : 14;
+        AlertLevelBorder.Height = vertical ? 34 : 28;
+        AlertLevelBorder.Padding = new Thickness(vertical ? 0 : 8, 0, vertical ? 0 : 8, 0);
+        AlertLevelBorder.Background = vertical ? Brushes.Transparent : new SolidColorBrush(Color.FromArgb(0x33, 255, 255, 255));
+        AlertLevelText.Foreground = vertical && _getSettings().Theme == IslandTheme.LiquidGlass
+            ? new SolidColorBrush(Color.FromRgb(255, 178, 84))
+            : Brushes.White;
+    }
+
     /// <summary>通知位置が自動の場合はコンパクト時の位置に従う。</summary>
     private (double Left, double Top, double Width, double Height) GetAlertWindowRect(
         OmniGlanceSettings settings, double scale)
     {
         bool isVertical = settings.Orientation == IslandOrientation.Vertical;
-        double pillW = isVertical ? 54 : 290;
-        double pillH = isVertical ? 146 : 38;
+        var (pillW, pillH) = GetAlertSize(isVertical);
         double winW = (pillW + 32) * scale;
         double winH = (pillH + 32) * scale;
 
@@ -1140,9 +1185,8 @@ public partial class OmniIslandWindow : Window
 
         if (settings.IsCustomPosition && !double.IsNaN(settings.CustomLeft) && !double.IsNaN(settings.CustomTop))
         {
-            bool isVert = settings.Orientation == IslandOrientation.Vertical;
-            double cpW = isVert ? 38 : CalculateCompactWidth();
-            double cpH = isVert ? CalculateCompactHeight() : 38;
+            double cpW = CalculateCompactWidth();
+            double cpH = CalculateCompactHeight();
             var (cLeft, cTop) = GetCompactWindowPosition(settings, scale, cpW, cpH);
             double cWinW = (cpW + 32) * scale;
             double cWinH = (cpH + 32) * scale;
@@ -1281,7 +1325,7 @@ public partial class OmniIslandWindow : Window
             CompactGrid.Visibility = Visibility.Collapsed;
         }
 
-        // 左右パディング(12*2=24)は CompactStackPanel の DesiredSize に含まれるため、サブピクセルバッファのみ加算
+        // 左右の余白は DesiredSize に含まれるため、サブピクセルバッファのみ加算
         double targetH = Math.Max(70, contentWH + 2);
         var sbH = GetCurrentScreenBounds(_getSettings());
         return Math.Min(sbH.ScreenWidth - 40, targetH);
@@ -1709,14 +1753,14 @@ public partial class OmniIslandWindow : Window
         if (settings.ShowSeconds)
         {
             ClockCompactText.Text = now.ToString("HH:mm:ss");
-            ClockCompactText.Width = 58;
+            ClockCompactText.Width = 68;
             ClockVerticalSecText.Text = now.ToString("ss");
             ClockVerticalSecText.Visibility = Visibility.Visible;
         }
         else
         {
             ClockCompactText.Text = now.ToString("HH:mm");
-            ClockCompactText.Width = 38;
+            ClockCompactText.Width = 44;
             ClockVerticalSecText.Visibility = Visibility.Collapsed;
         }
 
@@ -1830,10 +1874,10 @@ public partial class OmniIslandWindow : Window
 
             RamProgressBar.Value = p.RamUsage;
             RamPercentLabel.Text = p.RamText;
-            RamDetailLabel.Text = $" ({p.UsedMemoryGb:F1} / {p.TotalMemoryGb:F1} GB)";
+            RamDetailLabel.Text = $"{p.UsedMemoryGb:F1} / {p.TotalMemoryGb:F1} GB";
 
             PowerWattsLabel.Text = p.PowerText;
-            PowerSourceLabel.Text = $" ({p.PowerSourceText})";
+            PowerSourceLabel.Text = p.PowerSourceText;
 
             CheckPerformanceAlerts(p);
         });
@@ -1954,14 +1998,10 @@ public partial class OmniIslandWindow : Window
             // 横表示用更新
             AlertIcon.Symbol = alert.Symbol;
             AlertTitleText.Text = alert.Title;
-            AlertMessageText.Text = alert.Message;
+            AlertMessageText.Text = IsVerticalMode && !string.IsNullOrWhiteSpace(alert.DeviceName)
+                ? alert.DeviceName
+                : alert.Message;
             AlertLevelText.Text = alert.LevelText;
-
-            // 縦表示用更新
-            AlertVerticalIcon.Symbol = alert.Symbol;
-            AlertVerticalTitleText.Text = alert.Title;
-            AlertVerticalLevelText.Text = alert.LevelText;
-            AlertVerticalBadgeText.Text = alert.BadgeText;
 
             // アラート背景色（高コントラスト設計: 危険赤 #D9363E、警告アンバー #D96B00、充電通知はグリーン/ブルー系）
             Color alertBgColor = alert.Type switch
@@ -1977,42 +2017,15 @@ public partial class OmniIslandWindow : Window
                     : Color.FromRgb(0xD9, 0x36, 0x3E)
             };
 
-            byte alpha = (byte)Math.Clamp((int)(settings.Opacity * 255), 1, 255);
-            IslandPill.Background = new SolidColorBrush(Color.FromArgb(alpha, alertBgColor.R, alertBgColor.G, alertBgColor.B));
-            IslandPill.BorderThickness = new Thickness(0);
-            IslandPill.BorderBrush = Brushes.Transparent;
-
+            ResetPillBackground(alertBgColor);
             var badgeBgBrush = new SolidColorBrush(Color.FromArgb(0x33, 255, 255, 255));
+            var iconBgBrush = settings.Theme == IslandTheme.LiquidGlass
+                ? new SolidColorBrush(alertBgColor)
+                : badgeBgBrush;
 
             // 横表示用スタイル更新
-            AlertIconBorder.Background = badgeBgBrush;
+            AlertIconBorder.Background = iconBgBrush;
             AlertIcon.Foreground = Brushes.White;
-            AlertLevelBorder.Background = badgeBgBrush;
-            AlertLevelText.Foreground = Brushes.White;
-
-            // 縦表示用スタイル更新
-            AlertVerticalIconBorder.Background = badgeBgBrush;
-            AlertVerticalIcon.Foreground = Brushes.White;
-            AlertVerticalLevelBorder.Background = badgeBgBrush;
-            AlertVerticalLevelText.Foreground = Brushes.White;
-            AlertVerticalBadgeBorder.Background = badgeBgBrush;
-            AlertVerticalBadgeText.Foreground = Brushes.White;
-
-            // 縦表示用デバイスアイコン
-            if (alert.IsMouse)
-            {
-                AlertVerticalMousePath.Visibility = Visibility.Visible;
-                AlertVerticalMousePath.Fill = Brushes.White;
-                AlertVerticalDeviceIcon.Visibility = Visibility.Collapsed;
-            }
-            else
-            {
-                AlertVerticalMousePath.Visibility = Visibility.Collapsed;
-                AlertVerticalDeviceIcon.Visibility = Visibility.Visible;
-                AlertVerticalDeviceIcon.Symbol = alert.Symbol;
-                AlertVerticalDeviceIcon.Foreground = Brushes.White;
-            }
-
             AlertGrid.ToolTip = $"{alert.Title}: {alert.Message}";
 
             // 背景影(DropShadow)は黒のまま維持
@@ -2136,7 +2149,7 @@ public partial class OmniIslandWindow : Window
 
         if (CalendarViewGrid != null && CalendarViewGrid.Visibility == Visibility.Visible)
         {
-            return (Math.Min(560, maxAllowedW), Math.Min(285, maxAllowedH));
+            return (Math.Min(560, maxAllowedW), Math.Min(310, maxAllowedH));
         }
 
         bool hasAnyPerfItem = settings.ShowCpuUsage || settings.ShowGpuUsage || settings.ShowRamUsage || settings.ShowPowerUsage;
@@ -2179,10 +2192,10 @@ public partial class OmniIslandWindow : Window
         double leftHeight = 0;
         if (showPerf)
         {
-            if (settings.ShowCpuUsage) leftHeight += 50;
-            if (settings.ShowGpuUsage) leftHeight += 50;
-            if (settings.ShowRamUsage) leftHeight += 50;
-            if (settings.ShowPowerUsage) leftHeight += 40;
+            if (settings.ShowCpuUsage) leftHeight += 46;
+            if (settings.ShowGpuUsage) leftHeight += 46;
+            if (settings.ShowRamUsage) leftHeight += 46;
+            if (settings.ShowPowerUsage) leftHeight += 24;
             if (leftHeight < 90) leftHeight = 90;
         }
 
@@ -2190,7 +2203,7 @@ public partial class OmniIslandWindow : Window
         double batteryHeight = 0;
         if (showRight)
         {
-            // 見出し (CONNECTED DEVICES) 26px + 項目ごとに 42px
+            // 見出し 26px + 項目ごとに 42px
             batteryHeight = 26 + (batteryCount * 42);
         }
 
@@ -2317,26 +2330,14 @@ public partial class OmniIslandWindow : Window
             case IslandState.Expanded:
                 UpdateExpandedLayout();
                 (targetWidth, targetHeight) = CalculateExpandedSize();
-                targetCornerRadius = new CornerRadius(26);
+                targetCornerRadius = new CornerRadius(32);
                 incomingGrid = ExpandedGrid;
                 break;
 
             case IslandState.Alert:
-                bool isVertAlert = IsVerticalMode;
-                AlertHorizontalPanel.Visibility = !isVertAlert ? Visibility.Visible : Visibility.Collapsed;
-                AlertVerticalPanel.Visibility = isVertAlert ? Visibility.Visible : Visibility.Collapsed;
-                if (isVertAlert)
-                {
-                    targetWidth = 54;
-                    targetHeight = 146;
-                    targetCornerRadius = new CornerRadius(22);
-                }
-                else
-                {
-                    targetWidth = 290;
-                    targetHeight = 38;
-                    targetCornerRadius = new CornerRadius(19);
-                }
+                ConfigureAlertLayout(IsVerticalMode);
+                (targetWidth, targetHeight) = GetAlertSize(IsVerticalMode);
+                targetCornerRadius = new CornerRadius(IsVerticalMode ? 28 : 19);
                 incomingGrid = AlertGrid;
                 break;
 
@@ -2346,7 +2347,7 @@ public partial class OmniIslandWindow : Window
                 {
                     targetWidth = CalculateCompactWidth();
                     targetHeight = CalculateCompactHeight();
-                    targetCornerRadius = new CornerRadius(22);
+                    targetCornerRadius = new CornerRadius(26);
                 }
                 else if (IsVerticalMode)
                 {
