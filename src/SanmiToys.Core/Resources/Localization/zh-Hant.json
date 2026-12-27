@@ -366,6 +366,8 @@
     "OmniGlance_LockPosition_Desc":  "防止誤操作移動，將靈動島固定在當前位置",
     "OmniGlance_AlwaysOnTop":  "置頂顯示",
     "OmniGlance_AlwaysOnTop_Desc":  "使懸浮窗始終保持在其他視窗的最上層",
+    "OmniGlance_FitToTaskbar":  "配合工作列高度",
+    "OmniGlance_FitToTaskbar_Desc":  "放在螢幕底部的工作列時，切換為單列並自動調整高度。",
     "OmniGlance_AllowTaskbarPlacement":  "Allow Taskbar Placement",
     "OmniGlance_AllowTaskbarPlacement_Desc":  "Extend placement bounds to the screen bottom, allowing the island to be placed on taskbar empty space",
     "OmniGlance_Scale":  "Display Scale",

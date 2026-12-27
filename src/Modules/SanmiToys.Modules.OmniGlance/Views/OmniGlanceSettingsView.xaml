@@ -362,6 +362,19 @@
                         <ui:ToggleSwitch Grid.Column="1" x:Name="AllowTaskbarPlacementSwitch" VerticalAlignment="Center" Checked="OnAllowTaskbarPlacementChanged" Unchecked="OnAllowTaskbarPlacementChanged"/>
                     </Grid>
 
+                    <Grid x:Name="FitToTaskbarRow" Margin="34,0,18,14" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{loc:Loc OmniGlance_FitToTaskbar}" FontSize="13.5" FontWeight="SemiBold"/>
+                            <TextBlock Text="{loc:Loc OmniGlance_FitToTaskbar_Desc}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" x:Name="FitToTaskbarSwitch" VerticalAlignment="Center"
+                                         Checked="OnFitToTaskbarChanged" Unchecked="OnFitToTaskbarChanged"/>
+                    </Grid>
+
                     <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="18,0"/>
 
                     <!-- マウスホバーで自動展開 -->

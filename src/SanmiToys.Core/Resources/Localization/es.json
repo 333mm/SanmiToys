@@ -366,6 +366,8 @@
     "OmniGlance_LockPosition_Desc":  "Evita movimientos accidentales y bloquea la superposición en su posición actual",
     "OmniGlance_AlwaysOnTop":  "Siempre visible",
     "OmniGlance_AlwaysOnTop_Desc":  "Mantiene la superposición siempre visible por encima de las demás ventanas",
+    "OmniGlance_FitToTaskbar":  "Ajustar a la barra de tareas",
+    "OmniGlance_FitToTaskbar_Desc":  "En la barra inferior, muestra una sola fila y ajusta la altura automáticamente.",
     "OmniGlance_AllowTaskbarPlacement":  "Allow Taskbar Placement",
     "OmniGlance_AllowTaskbarPlacement_Desc":  "Extend placement bounds to the screen bottom, allowing the island to be placed on taskbar empty space",
     "OmniGlance_Scale":  "Display Scale",

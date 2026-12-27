@@ -36,6 +36,47 @@ public class TrayAlertAndNotificationSettingsTests
     }
 
     [Fact]
+    public void NotificationPosition_BottomAvoidsIslandOnlyWhereBodiesOverlap()
+    {
+        var work = new Rect(-1280, 0, 1280, 1000);
+        var island = new Rect(-800, 975, 320, 50);
+        var (_, top) = NotificationPlacement.Calculate(IslandPositionSlot.CenterEnd, work, 322, 70, 16, 6, island);
+        Assert.Equal(island.Top - 6, top + 70 - 16);
+        var (_, otherTop) = NotificationPlacement.Calculate(IslandPositionSlot.EndEnd, work, 322, 70, 16, 6, island);
+        Assert.Equal(work.Bottom - 6, otherTop + 70 - 16);
+    }
+
+    [Theory]
+    [InlineData(0.7, 48, 38)]
+    [InlineData(1.2, 48, 36.6666666667)]
+    [InlineData(1.5, 32, 18.6666666667)]
+    public void CompactPosition_TaskbarFitCentersBodyAtEachScale(double scale, double bar, double expectedHeight)
+    {
+        var bounds = new ScreenDpiBounds
+        {
+            ScreenLeft = -1280, ScreenTop = -100, ScreenWidth = 1280, ScreenHeight = 900,
+            WorkLeft = -1280, WorkTop = -100, WorkRight = 0, WorkBottom = 800 - bar
+        };
+        var settings = new OmniGlanceSettings
+        {
+            AllowTaskbarPlacement = true, FitToTaskbar = true, PositionSlot = IslandPositionSlot.CenterEnd
+        };
+        double height = OmniIslandWindow.GetTaskbarPillHeight(bounds, settings, scale)!.Value;
+        Assert.Equal(expectedHeight, height, 6);
+        var (_, top) = OmniIslandWindow.CalculateCompactPosition(bounds, settings, scale, 300, height);
+        Assert.Equal(800 - bar / 2, top + (height / 2 + 16) * scale, 6);
+        Assert.InRange(top + 16 * scale, bounds.WorkBottom, 800 - height * scale);
+        settings.IsCustomPosition = true;
+        settings.CustomTop = top;
+        Assert.Equal(height, OmniIslandWindow.GetTaskbarPillHeight(bounds, settings, scale));
+        settings.CustomTop = 300;
+        Assert.Null(OmniIslandWindow.GetTaskbarPillHeight(bounds, settings, scale));
+        settings.IsCustomPosition = false;
+        settings.AllowTaskbarPlacement = false;
+        Assert.Null(OmniIslandWindow.GetTaskbarPillHeight(bounds, settings, scale));
+    }
+
+    [Fact]
     public void NotificationPosition_DefaultsToAutoAndPersistsIndependentlyOfBox()
     {
         var settings = JsonSerializer.Deserialize<OmniGlanceSettings>("{}")!;

@@ -367,6 +367,8 @@
     "OmniGlance_LockPosition_Desc":  "Prevent accidental moving and lock the overlay at its current position",
     "OmniGlance_AlwaysOnTop":  "Always on Top",
     "OmniGlance_AlwaysOnTop_Desc":  "Keep the overlay always visible on top of other windows",
+    "OmniGlance_FitToTaskbar":  "Fit inside the taskbar",
+    "OmniGlance_FitToTaskbar_Desc":  "Use a single row and adjust its height automatically on the bottom taskbar.",
     "OmniGlance_AllowTaskbarPlacement":  "Allow Taskbar Placement",
     "OmniGlance_AllowTaskbarPlacement_Desc":  "Extend placement bounds to the screen bottom, allowing the island to be placed on taskbar empty space",
     "OmniGlance_Scale":  "Display Scale",

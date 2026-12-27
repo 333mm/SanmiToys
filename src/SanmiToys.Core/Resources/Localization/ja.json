@@ -367,6 +367,8 @@
     "OmniGlance_LockPosition_Desc":  "誤操作によるオーバーレイの位置ズレを防ぎ、現在の配置位置に固定します",
     "OmniGlance_AlwaysOnTop":  "画面最前面に表示",
     "OmniGlance_AlwaysOnTop_Desc":  "他のウィンドウの背面に隠れないよう、オーバーレイを常に最前面に表示します",
+    "OmniGlance_FitToTaskbar":  "タスクバー内に収める",
+    "OmniGlance_FitToTaskbar_Desc":  "画面下のタスクバーに配置すると、横一列に切り替えて高さを自動調整します。",
     "OmniGlance_AllowTaskbarPlacement":  "タスクバー上への配置を許可",
     "OmniGlance_AllowTaskbarPlacement_Desc":  "画面外判定を作業領域から画面最下部まで拡張し、タスクバーの空きスペースへの配置を可能にします",
     "OmniGlance_Scale":  "表示倍率",

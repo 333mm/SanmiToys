@@ -8,7 +8,8 @@ internal static class NotificationPlacement
 {
     // 座標とサイズは DIP。ウィンドウの透明な影を除いた本体を作業領域の端に揃える。
     internal static (double Left, double Top) Calculate(
-        IslandPositionSlot slot, Rect workArea, double width, double height, double shadow, double gap)
+        IslandPositionSlot slot, Rect workArea, double width, double height, double shadow, double gap,
+        Rect? compactBody = null)
     {
         double inset = gap - shadow;
         double left = workArea.Left + inset;
@@ -28,6 +29,13 @@ internal static class NotificationPlacement
             IslandPositionSlot.StartCenter or IslandPositionSlot.EndCenter => (top + bottom) / 2,
             _ => bottom
         };
+        if (compactBody is { } body && slot is IslandPositionSlot.StartEnd or IslandPositionSlot.CenterEnd or IslandPositionSlot.EndEnd)
+        {
+            // 影を除く通知と本体が重なる場合は、横位置を保って本体の上へ逃がす。
+            var notification = new Rect(x + shadow, y + shadow, width - shadow * 2, height - shadow * 2);
+            if (notification.IntersectsWith(body))
+                y = Math.Max(top, body.Top - gap - height + shadow);
+        }
         return (x, y);
     }
 }

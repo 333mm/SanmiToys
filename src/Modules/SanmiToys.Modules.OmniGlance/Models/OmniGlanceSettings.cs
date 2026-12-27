@@ -225,6 +225,7 @@ public class OmniGlanceSettings
     public bool AlwaysOnTop { get; set; } = true;
 
     public bool AllowTaskbarPlacement { get; set; } = false;
+    public bool FitToTaskbar { get; set; }
     public string TargetMonitorDeviceName { get; set; } = string.Empty;
     public bool IsClickThrough { get; set; } = false;
     public bool AutoExpandOnHover { get; set; } = false;

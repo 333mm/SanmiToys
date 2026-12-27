@@ -123,6 +123,8 @@ public partial class OmniGlanceSettingsView : UserControl
         LockPositionSwitch.IsChecked = s.IsPositionLocked;
         AlwaysOnTopSwitch.IsChecked = s.AlwaysOnTop;
         AllowTaskbarPlacementSwitch.IsChecked = s.AllowTaskbarPlacement;
+        FitToTaskbarRow.Visibility = s.AllowTaskbarPlacement ? Visibility.Visible : Visibility.Collapsed;
+        FitToTaskbarSwitch.IsChecked = s.FitToTaskbar;
         ScaleSlider.Value = s.IslandScale * 100.0;
         ScaleText.Text = $"{(int)(s.IslandScale * 100)}%";
         AutoExpandSwitch.IsChecked = s.AutoExpandOnHover;
@@ -804,6 +806,14 @@ public partial class OmniGlanceSettingsView : UserControl
     {
         if (_isInitializing) return;
         _module.Settings.AllowTaskbarPlacement = AllowTaskbarPlacementSwitch.IsChecked ?? false;
+        FitToTaskbarRow.Visibility = _module.Settings.AllowTaskbarPlacement ? Visibility.Visible : Visibility.Collapsed;
+        Save();
+    }
+
+    private void OnFitToTaskbarChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _module.Settings.FitToTaskbar = FitToTaskbarSwitch.IsChecked == true;
         Save();
     }
 

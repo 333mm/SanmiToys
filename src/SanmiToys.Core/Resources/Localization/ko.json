@@ -366,6 +366,8 @@
     "OmniGlance_LockPosition_Desc":  "실수로 오버레이가 이동되지 않도록 현재 위치에 고정합니다",
     "OmniGlance_AlwaysOnTop":  "항상 위에 표시",
     "OmniGlance_AlwaysOnTop_Desc":  "다른 창의 뒤로 숨지 않도록 오버레이를 항상 최상단에 표시합니다",
+    "OmniGlance_FitToTaskbar":  "작업 표시줄 안에 맞추기",
+    "OmniGlance_FitToTaskbar_Desc":  "하단 작업 표시줄에 배치하면 한 줄로 표시하고 높이를 자동으로 조절합니다.",
     "OmniGlance_AllowTaskbarPlacement":  "Allow Taskbar Placement",
     "OmniGlance_AllowTaskbarPlacement_Desc":  "Extend placement bounds to the screen bottom, allowing the island to be placed on taskbar empty space",
     "OmniGlance_Scale":  "Display Scale",

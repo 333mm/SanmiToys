@@ -756,7 +756,7 @@
                             <!-- CPU -->
                             <Border x:Name="CpuBoxBadge" Grid.Row="0" Grid.Column="0" MinWidth="58" Height="24" Padding="6,0" Margin="2" CornerRadius="12" Background="{Binding Background, ElementName=CpuCompactBorder}" VerticalAlignment="Center" Visibility="Collapsed">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <ui:SymbolIcon Symbol="DeveloperBoard20" FontSize="13" Foreground="{Binding Foreground, ElementName=CpuCompactIcon}" Margin="0,0,5,0"/>
+                                    <ui:SymbolIcon Symbol="DeveloperBoard20" FontSize="14" Foreground="{Binding Foreground, ElementName=CpuCompactIcon}" Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                     <TextBlock x:Name="CpuBoxText" FontSize="11" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
@@ -764,7 +764,7 @@
                             <!-- GPU -->
                             <Border x:Name="GpuBoxBadge" Grid.Row="0" Grid.Column="1" MinWidth="58" Height="24" Padding="6,0" Margin="2" CornerRadius="12" Background="{Binding Background, ElementName=GpuCompactBorder}" VerticalAlignment="Center" Visibility="Collapsed">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <ui:SymbolIcon Symbol="WindowDevTools20" FontSize="13" Foreground="{Binding Foreground, ElementName=GpuCompactIcon}" Margin="0,0,5,0"/>
+                                    <ui:SymbolIcon Symbol="WindowDevTools20" FontSize="14" Foreground="{Binding Foreground, ElementName=GpuCompactIcon}" Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                     <TextBlock x:Name="GpuBoxText" FontSize="11" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
@@ -772,7 +772,7 @@
                             <!-- RAM -->
                             <Border x:Name="RamBoxBadge" Grid.Row="1" Grid.Column="0" MinWidth="58" Height="24" Padding="6,0" Margin="2" CornerRadius="12" Background="{Binding Background, ElementName=RamCompactBorder}" VerticalAlignment="Center" Visibility="Collapsed">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <ui:SymbolIcon Symbol="Ram20" FontSize="13" Foreground="{Binding Foreground, ElementName=RamCompactIcon}" Margin="0,0,5,0"/>
+                                    <ui:SymbolIcon Symbol="Ram20" FontSize="14" Foreground="{Binding Foreground, ElementName=RamCompactIcon}" Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                     <TextBlock x:Name="RamBoxText" FontSize="11" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
@@ -780,7 +780,7 @@
                             <!-- Power -->
                             <Border x:Name="PowerBoxBadge" Grid.Row="1" Grid.Column="1" MinWidth="58" Height="24" Padding="6,0" Margin="2" CornerRadius="12" Background="{Binding Background, ElementName=PowerCompactBorder}" VerticalAlignment="Center" Visibility="Collapsed">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <ui:SymbolIcon Symbol="Flash20" FontSize="13" Foreground="{Binding Foreground, ElementName=PowerCompactIcon}" Margin="0,0,5,0"/>
+                                    <ui:SymbolIcon Symbol="Flash20" FontSize="14" Foreground="{Binding Foreground, ElementName=PowerCompactIcon}" Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                     <TextBlock x:Name="PowerBoxText" FontSize="11" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Border>

@@ -140,21 +140,8 @@ public partial class OmniIslandWindow : Window
         ApplySettings();
 
         // 初期サイズをアニメーションなしで即時確定（起動時の見切れ・チラつきを完全防止）
-        if (IsBoxMode)
-        {
-            IslandPill.Width = CalculateCompactWidth();
-            IslandPill.Height = CalculateCompactHeight();
-        }
-        else if (IsVerticalMode)
-        {
-            IslandPill.Width = 38;
-            IslandPill.Height = CalculateCompactHeight();
-        }
-        else
-        {
-            IslandPill.Height = 38;
-            IslandPill.Width = CalculateCompactWidth();
-        }
+        (IslandPill.Width, IslandPill.Height) = GetCompactSize();
+        IslandPill.CornerRadius = GetCompactCornerRadius(IslandPill.Height);
 
         _perfService.PerformanceInfo.PropertyChanged += OnPerformanceChanged;
         _batteryService.LowBatteryAlertTriggered += OnLowBatteryAlert;
@@ -195,6 +182,7 @@ public partial class OmniIslandWindow : Window
         UpdateAlarmTimerIcon(AlarmTimerService.Instance.IsActive);
 
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
     }
 
     private void OnAlarmTimerStateChanged(bool isActive)
@@ -222,11 +210,20 @@ public partial class OmniIslandWindow : Window
         ClockVerticalTimeGroup.ToolTip = tooltip;
     }
 
+    private void OnSystemParametersChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SystemParameters.WorkArea))
+            OnDisplaySettingsChanged(sender, EventArgs.Empty);
+    }
+
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
         Dispatcher.InvokeAsync(() =>
         {
-            ApplyPosition();
+            if (_currentState == IslandState.Compact)
+                UpdateCompactSizeSmoothly();
+            else
+                TransitionToState(_currentState);
         });
     }
 
@@ -256,6 +253,7 @@ public partial class OmniIslandWindow : Window
     {
         AlarmTimerService.Instance.ActiveStateChanged -= OnAlarmTimerStateChanged;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
         OverlayRegionRegistry.UnregisterWindow("OmniGlance");
         OverlayRegionRegistry.Unregister("OmniGlance");
 
@@ -485,10 +483,6 @@ public partial class OmniIslandWindow : Window
 
         // 3. 表示項目 (横表示用 & 縦表示用 & ボックス表示用)
         bool isVertical = IsVerticalMode;
-        bool isBox = IsBoxMode;
-        CompactStackPanel.Visibility = (!isVertical && !isBox) ? Visibility.Visible : Visibility.Collapsed;
-        CompactVerticalPanel.Visibility = isVertical ? Visibility.Visible : Visibility.Collapsed;
-        CompactBoxPanel.Visibility = isBox ? Visibility.Visible : Visibility.Collapsed;
         ConfigureAlertLayout(isVertical);
 
         ClockCompactSection.Visibility = settings.ShowClock ? Visibility.Visible : Visibility.Collapsed;
@@ -535,7 +529,6 @@ public partial class OmniIslandWindow : Window
         IslandPill.Cursor = settings.IsPositionLocked ? Cursors.Arrow : Cursors.Hand;
 
         UpdateClock();
-        ApplyPosition();
         ApplyWindowStyle();
         ApplyAlwaysOnTop(settings.AlwaysOnTop);
         ApplyColorMode();
@@ -574,6 +567,10 @@ public partial class OmniIslandWindow : Window
         else if (_currentState == IslandState.Alert)
         {
             TransitionToState(IslandState.Alert);
+        }
+        else
+        {
+            TransitionToState(IslandState.Expanded);
         }
     }
 
@@ -778,7 +775,20 @@ public partial class OmniIslandWindow : Window
 
     private ScreenDpiBounds GetCurrentScreenBounds(OmniGlanceSettings settings)
     {
-        return OmniScreenHelper.GetTargetScreenBounds(settings.TargetMonitorDeviceName, settings.AllowTaskbarPlacement);
+        return OmniScreenHelper.GetTargetScreenBounds(settings.TargetMonitorDeviceName);
+    }
+
+    internal static double? GetTaskbarPillHeight(ScreenDpiBounds sb, OmniGlanceSettings settings, double scale)
+    {
+        double taskbarHeight = sb.ScreenTop + sb.ScreenHeight - sb.WorkBottom;
+        if (!settings.AllowTaskbarPlacement || !settings.FitToTaskbar || taskbarHeight <= 4)
+            return null;
+
+        double height = Math.Min(38, (taskbarHeight - 4) / scale);
+        bool isOnTaskbar = settings.IsCustomPosition
+            ? settings.CustomTop + (16 + height) * scale > sb.WorkBottom
+            : settings.PositionSlot is IslandPositionSlot.StartEnd or IslandPositionSlot.CenterEnd or IslandPositionSlot.EndEnd;
+        return isOnTaskbar ? height : null;
     }
 
     /// <summary>
@@ -801,7 +811,7 @@ public partial class OmniIslandWindow : Window
         double screenLeft = sb.ScreenLeft;
         double screenTop = sb.ScreenTop;
         double workTop = sb.WorkTop;
-        double workBottom = sb.WorkBottom;
+        double workBottom = settings.AllowTaskbarPlacement ? screenTop + screenH : sb.WorkBottom;
         double workLeft = sb.WorkLeft;
         double workRight = sb.WorkRight;
 
@@ -878,6 +888,9 @@ public partial class OmniIslandWindow : Window
             targetTop = isBottom ? bottomEdge : topEdge;
         }
 
+        if (GetTaskbarPillHeight(sb, settings, scale).HasValue)
+            targetTop = (sb.WorkBottom + screenTop + screenH - windowH) / 2;
+
         return (targetLeft, targetTop);
     }
 
@@ -888,12 +901,11 @@ public partial class OmniIslandWindow : Window
         double? customPillW = null,
         double? customPillH = null)
     {
-        bool isVertical = settings.Orientation == IslandOrientation.Vertical;
-        bool isBox = settings.Orientation == IslandOrientation.Box;
-        double compactPillW = customPillW ?? (isBox ? CalculateCompactWidth() : (isVertical ? 38 : CalculateCompactWidth()));
-        double compactPillH = customPillH ?? (isBox ? CalculateCompactHeight() : (isVertical ? CalculateCompactHeight() : 38));
+        var (width, height) = customPillW.HasValue && customPillH.HasValue
+            ? (customPillW.Value, customPillH.Value)
+            : GetCompactSize();
         var sb = GetCurrentScreenBounds(settings);
-        return CalculateCompactPosition(sb, settings, scale, compactPillW, compactPillH);
+        return CalculateCompactPosition(sb, settings, scale, customPillW ?? width, customPillH ?? height);
     }
 
     public void ApplyPosition()
@@ -904,14 +916,12 @@ public partial class OmniIslandWindow : Window
         var settings = _getSettings();
         double scale = WindowScaleTransform.ScaleX > 0 ? WindowScaleTransform.ScaleX : 1.0;
 
-        bool isVertical = IsVerticalMode;
-        bool isBox = IsBoxMode;
-        double compactPillW = isBox ? CalculateCompactWidth() : (isVertical ? 38 : CalculateCompactWidth());
-        double compactPillH = isBox ? CalculateCompactHeight() : (isVertical ? CalculateCompactHeight() : 38);
+        var sb = GetCurrentScreenBounds(settings);
+        var (compactPillW, compactPillH) = GetCompactSize(sb);
         double windowW = (compactPillW + 32) * scale;
         double windowH = (compactPillH + 32) * scale;
 
-        var (targetLeft, targetTop) = GetCompactWindowPosition(settings, scale, compactPillW, compactPillH);
+        var (targetLeft, targetTop) = CalculateCompactPosition(sb, settings, scale, compactPillW, compactPillH);
 
         Left = targetLeft;
         Top = targetTop;
@@ -1107,15 +1117,13 @@ public partial class OmniIslandWindow : Window
             (pillW, pillH) = CalculateExpandedSize();
         }
 
-        bool isVert = settings.Orientation == IslandOrientation.Vertical;
-        double cpW = isVert ? 38 : CalculateCompactWidth();
-        double cpH = isVert ? CalculateCompactHeight() : 38;
-        var (cLeft, cTop) = GetCompactWindowPosition(settings, scale, cpW, cpH);
+        var sb = GetCurrentScreenBounds(settings);
+        var (cpW, cpH) = GetCompactSize(sb);
+        var (cLeft, cTop) = CalculateCompactPosition(sb, settings, scale, cpW, cpH);
 
         double compactLeft = settings.IsCustomPosition ? cLeft : (_compactAnchorLeft >= 0 ? _compactAnchorLeft : Left);
         double compactTop = settings.IsCustomPosition ? cTop : (_compactAnchorTop >= 0 ? _compactAnchorTop : Top);
 
-        var sb = GetCurrentScreenBounds(settings);
         return CalculateExpandedWindowRect(sb, settings, scale, pillW, pillH, compactLeft, compactTop, cpW, cpH);
     }
 
@@ -1145,262 +1153,79 @@ public partial class OmniIslandWindow : Window
     private (double Left, double Top, double Width, double Height) GetAlertWindowRect(
         OmniGlanceSettings settings, double scale)
     {
-        bool isVertical = settings.Orientation == IslandOrientation.Vertical;
-        var (pillW, pillH) = GetAlertSize(isVertical);
-        double winW = (pillW + 32) * scale;
-        double winH = (pillH + 32) * scale;
-
+        var (pillW, pillH) = GetAlertSize(IsVerticalMode);
+        double width = (pillW + 32) * scale;
+        double height = (pillH + 32) * scale;
+        double shadow = 16 * scale;
         var sb = GetCurrentScreenBounds(settings);
+        var workArea = new Rect(sb.WorkLeft, sb.WorkTop, sb.WorkWidth, sb.WorkHeight);
+
+        // 通知はタスクバーの配置許可から独立させ、元のコンパクト表示の実寸を基準にする。
+        var (compactW, compactH) = GetCompactSize(sb);
+        var (compactLeft, compactTop) = CalculateCompactPosition(sb, settings, scale, compactW, compactH);
+        var compact = new Rect(compactLeft + shadow, compactTop + shadow, compactW * scale, compactH * scale);
         if (settings.NotificationPositionSlot is { } slot)
         {
-            var workArea = new Rect(new Point(sb.WorkLeft, sb.WorkTop), new Point(sb.WorkRight, sb.WorkBottom));
-            var (left, top) = NotificationPlacement.Calculate(slot, workArea, winW, winH, 16 * scale, ScreenEdgeHGap);
-            return (left, top, winW, winH);
+            var (left, top) = NotificationPlacement.Calculate(slot, workArea, width, height, shadow, ScreenEdgeHGap, compact);
+            return (left, top, width, height);
         }
 
-        double screenW = sb.ScreenWidth;
-        double screenH = sb.ScreenHeight;
-        double screenLeft = sb.ScreenLeft;
-        double screenTop = sb.ScreenTop;
-        double workTop = sb.WorkTop;
-        double workBottom = sb.WorkBottom;
-        double workLeft = sb.WorkLeft;
-        double workRight = sb.WorkRight;
-        const double vGap = ScreenEdgeVGap;
-        const double hGap = ScreenEdgeHGap;
-
-        double leftEdge = workLeft + hGap - (16 * scale);
-        double rightEdge = workRight - winW + (16 * scale) - hGap;
-        double topEdge = workTop + vGap - (16 * scale);
-        double bottomEdge = workBottom - vGap - (winH - 16 * scale);
-        double centerX = screenLeft + (screenW - winW) / 2.0;
-        double centerY = workTop + (workBottom - workTop - winH) / 2.0;
-
-        double ancLeft;
-        double ancRight;
-        double ancTop;
-        double ancBottom;
-        double ancCenterX;
-        double ancCenterY;
-
-        if (settings.IsCustomPosition && !double.IsNaN(settings.CustomLeft) && !double.IsNaN(settings.CustomTop))
+        if (!settings.IsCustomPosition)
         {
-            double cpW = CalculateCompactWidth();
-            double cpH = CalculateCompactHeight();
-            var (cLeft, cTop) = GetCompactWindowPosition(settings, scale, cpW, cpH);
-            double cWinW = (cpW + 32) * scale;
-            double cWinH = (cpH + 32) * scale;
-
-            ancLeft = cLeft;
-            ancTop = cTop;
-            ancRight = cLeft + cWinW;
-            ancBottom = cTop + cWinH;
-            ancCenterX = cLeft + cWinW / 2.0;
-            ancCenterY = cTop + cWinH / 2.0;
-        }
-        else
-        {
-            ancLeft = _compactAnchorLeft >= 0 ? _compactAnchorLeft : Left;
-            ancRight = _compactAnchorRight >= 0 ? _compactAnchorRight : (Left + ActualWidth);
-            ancTop = _compactAnchorTop >= 0 ? _compactAnchorTop : Top;
-            ancBottom = _compactAnchorBottom >= 0 ? _compactAnchorBottom : (Top + ActualHeight);
-            ancCenterX = _compactAnchorCenterX >= 0 ? _compactAnchorCenterX : (Left + ActualWidth / 2.0);
-            ancCenterY = _compactAnchorCenterY >= 0 ? _compactAnchorCenterY : (Top + ActualHeight / 2.0);
+            var (left, top) = NotificationPlacement.Calculate(settings.PositionSlot, workArea, width, height, shadow, ScreenEdgeHGap);
+            return (left, top, width, height);
         }
 
-        double targetLeft, targetTop;
-
-        if (settings.IsCustomPosition)
-        {
-            if (isVertical)
-            {
-                double relCenterX = (ancCenterX - screenLeft) / screenW;
-                if (relCenterX < 0.35) targetLeft = ancLeft;
-                else if (relCenterX > 0.65) targetLeft = ancRight - winW;
-                else targetLeft = ancCenterX - winW / 2.0;
-
-                double relCenter = (ancCenterY - screenTop) / screenH;
-                if (relCenter < 0.35) targetTop = ancTop;
-                else if (relCenter > 0.65) targetTop = ancBottom - winH;
-                else targetTop = ancCenterY - winH / 2.0;
-            }
-            else
-            {
-                double relCenterX = (ancCenterX - screenLeft) / screenW;
-                if (relCenterX < 0.35) targetLeft = ancLeft;
-                else if (relCenterX > 0.65) targetLeft = ancRight - winW;
-                else targetLeft = ancCenterX - winW / 2.0;
-
-                bool isBottom = ancCenterY > screenTop + screenH / 2.0;
-                targetTop = isBottom ? ancBottom - winH : ancTop;
-            }
-        }
-        else if (isVertical)
-        {
-            bool isRight = settings.PositionSlot is IslandPositionSlot.EndStart or IslandPositionSlot.EndCenter or IslandPositionSlot.EndEnd;
-            targetLeft = isRight ? rightEdge : leftEdge;
-            targetTop = settings.PositionSlot switch
-            {
-                IslandPositionSlot.StartStart or IslandPositionSlot.EndStart => topEdge,
-                IslandPositionSlot.StartCenter or IslandPositionSlot.EndCenter => centerY,
-                IslandPositionSlot.StartEnd or IslandPositionSlot.EndEnd => bottomEdge,
-                _ => topEdge
-            };
-        }
-        else
-        {
-            targetLeft = settings.PositionSlot switch
-            {
-                IslandPositionSlot.StartStart or IslandPositionSlot.StartEnd => leftEdge,
-                IslandPositionSlot.CenterStart or IslandPositionSlot.CenterEnd => centerX,
-                IslandPositionSlot.EndStart or IslandPositionSlot.EndEnd => rightEdge,
-                _ => centerX
-            };
-            bool isBottom = settings.PositionSlot is IslandPositionSlot.StartEnd or IslandPositionSlot.CenterEnd or IslandPositionSlot.EndEnd;
-            targetTop = isBottom ? bottomEdge : topEdge;
-        }
-
-        targetLeft = Math.Clamp(targetLeft, leftEdge, Math.Max(leftEdge, rightEdge));
-        targetTop = Math.Clamp(targetTop, topEdge, Math.Max(topEdge, bottomEdge));
-
-        return (targetLeft, targetTop, winW, winH);
+        double relativeX = (compact.Left + compact.Width / 2 - sb.ScreenLeft) / sb.ScreenWidth;
+        double relativeY = (compact.Top + compact.Height / 2 - sb.ScreenTop) / sb.ScreenHeight;
+        double x = relativeX < 0.35 ? compact.Left - shadow
+            : relativeX > 0.65 ? compact.Right + shadow - width
+            : compact.Left + (compact.Width - width) / 2;
+        double y = IsVerticalMode && relativeY is >= 0.35 and <= 0.65
+            ? compact.Top + (compact.Height - height) / 2
+            : relativeY > 0.5 ? compact.Bottom + shadow - height : compact.Top - shadow;
+        double minX = workArea.Left + ScreenEdgeHGap - shadow;
+        double minY = workArea.Top + ScreenEdgeVGap - shadow;
+        return (Math.Clamp(x, minX, Math.Max(minX, workArea.Right - width - ScreenEdgeHGap + shadow)),
+                Math.Clamp(y, minY, Math.Max(minY, workArea.Bottom - height - ScreenEdgeVGap + shadow)), width, height);
     }
 
-    private double CalculateCompactWidth()
+    private (double Width, double Height) GetCompactSize(ScreenDpiBounds? bounds = null)
     {
-        if (IsVerticalMode) return 38;
+        var settings = _getSettings();
+        var sb = bounds ?? GetCurrentScreenBounds(settings);
+        double scale = WindowScaleTransform.ScaleX;
+        double? taskbarHeight = GetTaskbarPillHeight(sb, settings, scale);
+        bool vertical = IsVerticalMode && !taskbarHeight.HasValue;
+        bool box = IsBoxMode && !taskbarHeight.HasValue;
+        CompactStackPanel.Visibility = vertical || box ? Visibility.Collapsed : Visibility.Visible;
+        CompactVerticalPanel.Visibility = vertical ? Visibility.Visible : Visibility.Collapsed;
+        CompactBoxPanel.Visibility = box ? Visibility.Visible : Visibility.Collapsed;
 
-        if (IsBoxMode)
-        {
-            bool wasGridCollapsed = CompactGrid.Visibility != Visibility.Visible;
-            if (wasGridCollapsed)
-            {
-                CompactGrid.Visibility = Visibility.Visible;
-            }
-            bool wasPanelCollapsed = CompactBoxPanel.Visibility != Visibility.Visible;
-            if (wasPanelCollapsed)
-            {
-                CompactBoxPanel.Visibility = Visibility.Visible;
-            }
+        // 通常は文字サイズを維持し、極端に薄いタスクバーのときだけ列全体を縮小する。
+        double rowScale = Math.Min(1, (taskbarHeight ?? 38) / 26);
+        if (CompactStackPanel.LayoutTransform is not ScaleTransform current || current.ScaleX != rowScale)
+            CompactStackPanel.LayoutTransform = new ScaleTransform(rowScale, rowScale);
 
-            CompactBoxPanel.UpdateLayout();
-            CompactGrid.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            double contentW = CompactBoxPanel.DesiredSize.Width;
-
-            if (wasPanelCollapsed)
-            {
-                CompactBoxPanel.Visibility = Visibility.Collapsed;
-            }
-            if (wasGridCollapsed && _currentState != IslandState.Compact)
-            {
-                CompactGrid.Visibility = Visibility.Collapsed;
-            }
-
-            double target = Math.Max(110, contentW + 4);
-            var sb = GetCurrentScreenBounds(_getSettings());
-            return Math.Min(sb.ScreenWidth - 40, target);
-        }
-
-        bool wasGridCollapsedH = CompactGrid.Visibility != Visibility.Visible;
-        if (wasGridCollapsedH)
-        {
-            CompactGrid.Visibility = Visibility.Visible;
-        }
-        bool wasPanelCollapsedH = CompactStackPanel.Visibility != Visibility.Visible;
-        if (wasPanelCollapsedH)
-        {
-            CompactStackPanel.Visibility = Visibility.Visible;
-        }
-
-        CompactStackPanel.UpdateLayout();
+        var panel = vertical ? CompactVerticalPanel : box ? CompactBoxPanel : CompactStackPanel;
+        bool wasCollapsed = CompactGrid.Visibility == Visibility.Collapsed;
+        if (wasCollapsed) CompactGrid.Visibility = Visibility.Visible;
         CompactGrid.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        double contentWH = CompactStackPanel.DesiredSize.Width;
-
-        if (wasPanelCollapsedH)
-        {
-            CompactStackPanel.Visibility = Visibility.Collapsed;
-        }
-        if (wasGridCollapsedH && _currentState != IslandState.Compact)
-        {
-            CompactGrid.Visibility = Visibility.Collapsed;
-        }
-
-        // 左右の余白は DesiredSize に含まれるため、サブピクセルバッファのみ加算
-        double targetH = Math.Max(70, contentWH + 2);
-        var sbH = GetCurrentScreenBounds(_getSettings());
-        return Math.Min(sbH.ScreenWidth - 40, targetH);
+        var size = panel.DesiredSize;
+        if (wasCollapsed) CompactGrid.Visibility = Visibility.Collapsed;
+        double width = vertical ? 38 : Math.Max(box ? 110 : 70, size.Width + (box ? 4 : 2));
+        double height = box ? Math.Max(64, size.Height + 4)
+            : vertical ? Math.Max(60, size.Height + 2) : taskbarHeight ?? 38;
+        return (Math.Min(sb.ScreenWidth - 40, width), Math.Min(sb.ScreenHeight - 40, height));
     }
 
-    private double CalculateCompactHeight()
-    {
-        if (!IsVerticalMode && !IsBoxMode) return 38;
-
-        if (IsBoxMode)
-        {
-            bool wasGridCollapsed = CompactGrid.Visibility != Visibility.Visible;
-            if (wasGridCollapsed)
-            {
-                CompactGrid.Visibility = Visibility.Visible;
-            }
-            bool wasPanelCollapsed = CompactBoxPanel.Visibility != Visibility.Visible;
-            if (wasPanelCollapsed)
-            {
-                CompactBoxPanel.Visibility = Visibility.Visible;
-            }
-
-            CompactBoxPanel.UpdateLayout();
-            CompactGrid.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            double contentH = CompactBoxPanel.DesiredSize.Height;
-
-            if (wasPanelCollapsed)
-            {
-                CompactBoxPanel.Visibility = Visibility.Collapsed;
-            }
-            if (wasGridCollapsed && _currentState != IslandState.Compact)
-            {
-                CompactGrid.Visibility = Visibility.Collapsed;
-            }
-
-            double target = Math.Max(64, contentH + 4);
-            var sb = GetCurrentScreenBounds(_getSettings());
-            return Math.Min(sb.ScreenHeight - 40, target);
-        }
-
-        bool wasGridCollapsedV = CompactGrid.Visibility != Visibility.Visible;
-        if (wasGridCollapsedV)
-        {
-            CompactGrid.Visibility = Visibility.Visible;
-        }
-        bool wasPanelCollapsedV = CompactVerticalPanel.Visibility != Visibility.Visible;
-        if (wasPanelCollapsedV)
-        {
-            CompactVerticalPanel.Visibility = Visibility.Visible;
-        }
-
-        CompactVerticalPanel.UpdateLayout();
-        CompactGrid.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        double contentHV = CompactVerticalPanel.DesiredSize.Height;
-
-        if (wasPanelCollapsedV)
-        {
-            CompactVerticalPanel.Visibility = Visibility.Collapsed;
-        }
-        if (wasGridCollapsedV && _currentState != IslandState.Compact)
-        {
-            CompactGrid.Visibility = Visibility.Collapsed;
-        }
-
-        // 上下パディング(10*2=20)は CompactVerticalPanel の DesiredSize に含まれるため、サブピクセルバッファのみ加算
-        double targetV = Math.Max(60, contentHV + 2);
-        var sbV = GetCurrentScreenBounds(_getSettings());
-        return Math.Min(sbV.ScreenHeight - 40, targetV);
-    }
+    private CornerRadius GetCompactCornerRadius(double height) =>
+        new(IsBoxMode && CompactBoxPanel.Visibility == Visibility.Visible ? 26 : Math.Min(19, height / 2));
 
     private void UpdateCompactSizeSmoothly()
     {
         if (_currentState != IslandState.Compact) return;
 
-        // 万が一のフェード競合等による非表示化・透明化を防ぐ自己復帰
         if (CompactGrid.Visibility != Visibility.Visible || CompactGrid.Opacity < 0.99)
         {
             CompactGrid.BeginAnimation(UIElement.OpacityProperty, null);
@@ -1408,309 +1233,62 @@ public partial class OmniIslandWindow : Window
             CompactGrid.Opacity = 1.0;
         }
 
-        var ease = new QuinticEase { EasingMode = EasingMode.EaseOut };
-        var duration = TimeSpan.FromMilliseconds(260);
         var settings = _getSettings();
         var sb = GetCurrentScreenBounds(settings);
-        double screenWidth = sb.ScreenWidth;
-        double screenHeight = sb.ScreenHeight;
-        double screenLeft = sb.ScreenLeft;
-        double screenTop = sb.ScreenTop;
-        double scale = WindowScaleTransform.ScaleX > 0 ? WindowScaleTransform.ScaleX : 1.0;
+        double scale = WindowScaleTransform.ScaleX;
+        var (width, height) = GetCompactSize(sb);
+        var (left, top) = CalculateCompactPosition(sb, settings, scale, width, height);
+        double windowWidth = (width + 32) * scale;
+        double windowHeight = (height + 32) * scale;
 
-        double workTop = sb.WorkTop;
-        double workBottom = sb.WorkBottom;
-        double workLeft = sb.WorkLeft;
-        double workRight = sb.WorkRight;
-
-        if (IsBoxMode)
+        // 手動配置で項目数が変わるときは、時計やバッテリーの増減で位置がずれないようにする。
+        if (settings.IsCustomPosition && _compactAnchorLeft >= 0 && !IsBoxMode)
         {
-            double targetW = CalculateCompactWidth();
-            double targetH = CalculateCompactHeight();
-            double currentW = IslandPill.ActualWidth > 0 ? IslandPill.ActualWidth : targetW;
-            double currentH = IslandPill.ActualHeight > 0 ? IslandPill.ActualHeight : targetH;
-
-            double newWindowWidth = (targetW + 32) * scale;
-            double newWindowHeight = (targetH + 32) * scale;
-
-            var (targetLeft, targetTop) = CalculateCompactPosition(sb, settings, scale, targetW, targetH);
-
-            if (Math.Abs(currentW - targetW) >= 1.0)
+            if (!IsVerticalMode || CompactStackPanel.Visibility == Visibility.Visible)
             {
-                var animW = new DoubleAnimation(currentW, targetW, duration) { EasingFunction = ease };
-                animW.Completed += (s, e) =>
-                {
-                    IslandPill.Width = targetW;
-                    IslandPill.BeginAnimation(WidthProperty, null);
-                };
-                IslandPill.BeginAnimation(WidthProperty, animW);
-            }
-
-            if (Math.Abs(currentH - targetH) >= 1.0)
-            {
-                var animH = new DoubleAnimation(currentH, targetH, duration) { EasingFunction = ease };
-                animH.Completed += (s, e) =>
-                {
-                    IslandPill.Height = targetH;
-                    IslandPill.BeginAnimation(HeightProperty, null);
-                };
-                IslandPill.BeginAnimation(HeightProperty, animH);
-            }
-
-            if (Math.Abs(Left - targetLeft) >= 1.0)
-            {
-                var leftAnim = new DoubleAnimation(Left, targetLeft, duration) { EasingFunction = ease };
-                leftAnim.Completed += (s, e) =>
-                {
-                    Left = targetLeft;
-                    BeginAnimation(LeftProperty, null);
-                };
-                BeginAnimation(LeftProperty, leftAnim);
-            }
-
-            if (Math.Abs(Top - targetTop) >= 1.0)
-            {
-                var topAnim = new DoubleAnimation(Top, targetTop, duration) { EasingFunction = ease };
-                topAnim.Completed += (s, e) =>
-                {
-                    Top = targetTop;
-                    BeginAnimation(TopProperty, null);
-                };
-                BeginAnimation(TopProperty, topAnim);
-            }
-
-            _compactAnchorLeft = targetLeft;
-            _compactAnchorRight = targetLeft + newWindowWidth;
-            _compactAnchorTop = targetTop;
-            _compactAnchorBottom = targetTop + newWindowHeight;
-            _compactAnchorCenterX = targetLeft + newWindowWidth / 2.0;
-            _compactAnchorCenterY = targetTop + newWindowHeight / 2.0;
-        }
-        else if (IsVerticalMode)
-        {
-            double targetH = CalculateCompactHeight();
-            double currentH = IslandPill.ActualHeight > 0 ? IslandPill.ActualHeight : targetH;
-
-            // 幅は 38 固定
-            IslandPill.BeginAnimation(WidthProperty, null);
-            IslandPill.Width = 38;
-
-            double newWindowHeight = (targetH + 32) * scale;
-            double targetTop;
-
-            if (settings.IsCustomPosition && _compactAnchorTop >= 0)
-            {
-                double ancCenterY = _compactAnchorCenterY >= 0 ? _compactAnchorCenterY : (_compactAnchorTop + newWindowHeight / 2.0);
-                double relCenterY = (ancCenterY - screenTop) / screenHeight;
-                if (relCenterY > 0.65)
-                {
-                    // 画面下部配置: 下端アンカーを基準にして上方向へ伸縮（タスクバーや画面外への埋もれを防止）
-                    targetTop = _compactAnchorBottom >= 0 ? (_compactAnchorBottom - newWindowHeight) : _compactAnchorTop;
-                }
-                else if (relCenterY >= 0.35)
-                {
-                    // 画面中央配置: 中心アンカーを基準にして上下に均等伸縮
-                    targetTop = ancCenterY - (newWindowHeight / 2.0);
-                }
-                else
-                {
-                    // 画面上部配置: 上端アンカーを基準にして下方向へ伸縮
-                    targetTop = _compactAnchorTop;
-                }
+                left = Math.Clamp(_compactAnchorCenterX - windowWidth / 2,
+                    sb.ScreenLeft - 16 * scale, sb.ScreenLeft + sb.ScreenWidth - windowWidth + 16 * scale);
             }
             else
             {
-                targetTop = settings.PositionSlot switch
-                {
-                    IslandPositionSlot.StartStart or IslandPositionSlot.EndStart => workTop + ScreenEdgeVGap - (16 * scale),
-                    IslandPositionSlot.StartEnd or IslandPositionSlot.EndEnd => workBottom - ScreenEdgeVGap - (newWindowHeight - 16 * scale),
-                    _ => screenTop + (screenHeight - newWindowHeight) / 2.0
-                };
-            }
-            if (settings.IsCustomPosition)
-            {
-                double customTopLimit = screenTop - (16 * scale);
-                double customBottomLimit = (screenTop + screenHeight) - (newWindowHeight - 16 * scale);
-                targetTop = Math.Clamp(targetTop, customTopLimit, Math.Max(customTopLimit, customBottomLimit));
-            }
-            else
-            {
-                double minTop = workTop + ScreenEdgeVGap - (16 * scale);
-                double maxTop = workBottom - ScreenEdgeVGap - (newWindowHeight - 16 * scale);
-                targetTop = Math.Clamp(targetTop, minTop, Math.Max(minTop, maxTop));
-            }
-
-            if (Math.Abs(currentH - targetH) >= 1.0)
-            {
-                var anim = new DoubleAnimation(currentH, targetH, duration) { EasingFunction = ease };
-                anim.Completed += (s, e) =>
-                {
-                    IslandPill.Height = targetH;
-                    IslandPill.BeginAnimation(HeightProperty, null);
-                };
-                IslandPill.BeginAnimation(HeightProperty, anim);
-            }
-
-            if (Math.Abs(Top - targetTop) >= 1.0)
-            {
-                var topAnim = new DoubleAnimation(Top, targetTop, duration) { EasingFunction = ease };
-                topAnim.Completed += (s, e) =>
-                {
-                    Top = targetTop;
-                    BeginAnimation(TopProperty, null);
-                };
-                BeginAnimation(TopProperty, topAnim);
-            }
-
-            double leftEdgePosition = workLeft + ScreenEdgeHGap - (16 * scale);
-            double newWindowWidth = (38 + 32) * scale;
-            double rightEdgePosition = workRight - newWindowWidth + (16 * scale) - ScreenEdgeHGap;
-            
-            double targetLeft;
-            if (settings.IsCustomPosition && _compactAnchorLeft >= 0)
-            {
-                targetLeft = _compactAnchorLeft;
-            }
-            else
-            {
-                bool isRight = settings.PositionSlot is IslandPositionSlot.EndStart or IslandPositionSlot.EndCenter or IslandPositionSlot.EndEnd;
-                targetLeft = isRight ? rightEdgePosition : leftEdgePosition;
-            }
-            if (settings.IsCustomPosition)
-            {
-                double customLeftLimit = screenLeft - (16 * scale);
-                double customRightLimit = (screenLeft + screenWidth) - newWindowWidth + (16 * scale);
-                targetLeft = Math.Clamp(targetLeft, customLeftLimit, Math.Max(customLeftLimit, customRightLimit));
-            }
-            else
-            {
-                targetLeft = Math.Clamp(targetLeft, leftEdgePosition, Math.Max(leftEdgePosition, rightEdgePosition));
-            }
-
-            if (Math.Abs(Left - targetLeft) >= 1.0)
-            {
-                var leftAnim = new DoubleAnimation(Left, targetLeft, duration) { EasingFunction = ease };
-                leftAnim.Completed += (s, e) =>
-                {
-                    Left = targetLeft;
-                    BeginAnimation(LeftProperty, null);
-                };
-                BeginAnimation(LeftProperty, leftAnim);
-            }
-
-            _compactAnchorLeft = targetLeft;
-            _compactAnchorRight = targetLeft + newWindowWidth;
-            _compactAnchorTop = targetTop;
-            _compactAnchorBottom = targetTop + newWindowHeight;
-            _compactAnchorCenterX = targetLeft + newWindowWidth / 2.0;
-            _compactAnchorCenterY = targetTop + newWindowHeight / 2.0;
-        }
-        else
-        {
-            double targetW = CalculateCompactWidth();
-            double currentW = IslandPill.ActualWidth > 0 ? IslandPill.ActualWidth : targetW;
-
-            // 高さは 38 固定
-            IslandPill.BeginAnimation(HeightProperty, null);
-            IslandPill.Height = 38;
-
-            if (Math.Abs(currentW - targetW) >= 1.0)
-            {
-                var anim = new DoubleAnimation(currentW, targetW, duration) { EasingFunction = ease };
-                anim.Completed += (s, e) =>
-                {
-                    IslandPill.Width = targetW;
-                    IslandPill.BeginAnimation(WidthProperty, null);
-                };
-                IslandPill.BeginAnimation(WidthProperty, anim);
-
-                double newWindowWidth = (targetW + 32) * scale;
-                double newWindowHeight = (38 + 32) * scale;
-                double targetLeft;
-
-                double leftEdgePosition = workLeft + ScreenEdgeHGap - (16 * scale);
-                double rightEdgePosition = workRight - newWindowWidth + (16 * scale) - ScreenEdgeHGap;
-
-                if (settings.IsCustomPosition)
-                {
-                    if (_compactAnchorCenterX < 0)
-                    {
-                        _compactAnchorCenterX = Left + (newWindowWidth / 2.0);
-                    }
-                    targetLeft = _compactAnchorCenterX - (newWindowWidth / 2.0);
-                }
-                else
-                {
-                    targetLeft = settings.PositionSlot switch
-                    {
-                        IslandPositionSlot.StartStart or IslandPositionSlot.StartEnd => leftEdgePosition,
-                        IslandPositionSlot.EndStart or IslandPositionSlot.EndEnd => rightEdgePosition,
-                        _ => screenLeft + (screenWidth - newWindowWidth) / 2.0
-                    };
-                    _compactAnchorCenterX = targetLeft + (newWindowWidth / 2.0);
-                }
-
-                if (settings.IsCustomPosition)
-                {
-                    double customLeftLimit = screenLeft - (16 * scale);
-                    double customRightLimit = (screenLeft + screenWidth) - newWindowWidth + (16 * scale);
-                    targetLeft = Math.Clamp(targetLeft, customLeftLimit, Math.Max(customLeftLimit, customRightLimit));
-                }
-                else
-                {
-                    targetLeft = Math.Clamp(targetLeft, leftEdgePosition, Math.Max(leftEdgePosition, rightEdgePosition));
-                }
-
-                double topEdge = workTop + ScreenEdgeVGap - (16 * scale);
-                double bottomEdge = workBottom - ScreenEdgeVGap - (newWindowHeight - 16 * scale);
-                double targetTop;
-                if (settings.IsCustomPosition && _compactAnchorTop >= 0)
-                {
-                    targetTop = _compactAnchorTop;
-                }
-                else
-                {
-                    bool isBottom = settings.PositionSlot is IslandPositionSlot.StartEnd
-                        or IslandPositionSlot.CenterEnd or IslandPositionSlot.EndEnd;
-                    targetTop = isBottom ? bottomEdge : topEdge;
-                }
-                if (settings.IsCustomPosition)
-                {
-                    double customTopLimit = screenTop - (16 * scale);
-                    double customBottomLimit = (screenTop + screenHeight) - (newWindowHeight - 16 * scale);
-                    targetTop = Math.Clamp(targetTop, customTopLimit, Math.Max(customTopLimit, customBottomLimit));
-                }
-                else
-                {
-                    targetTop = Math.Clamp(targetTop, topEdge, Math.Max(topEdge, bottomEdge));
-                }
-
-                var leftAnim = new DoubleAnimation(Left, targetLeft, duration) { EasingFunction = ease };
-                leftAnim.Completed += (s, e) =>
-                {
-                    Left = targetLeft;
-                    BeginAnimation(LeftProperty, null);
-                };
-                BeginAnimation(LeftProperty, leftAnim);
-
-                if (Math.Abs(Top - targetTop) >= 1.0)
-                {
-                    var topAnim = new DoubleAnimation(Top, targetTop, duration) { EasingFunction = ease };
-                    topAnim.Completed += (s, e) =>
-                    {
-                        Top = targetTop;
-                        BeginAnimation(TopProperty, null);
-                    };
-                    BeginAnimation(TopProperty, topAnim);
-                }
-
-                _compactAnchorLeft = targetLeft;
-                _compactAnchorRight = targetLeft + newWindowWidth;
-                _compactAnchorTop = targetTop;
-                _compactAnchorBottom = targetTop + newWindowHeight;
-                _compactAnchorCenterY = targetTop + newWindowHeight / 2.0;
+                double relativeY = (_compactAnchorCenterY - sb.ScreenTop) / sb.ScreenHeight;
+                top = relativeY < 0.35 ? _compactAnchorTop
+                    : relativeY > 0.65 ? _compactAnchorBottom - windowHeight
+                    : _compactAnchorCenterY - windowHeight / 2;
+                top = Math.Clamp(top, sb.ScreenTop - 16 * scale, sb.ScreenTop + sb.ScreenHeight - windowHeight + 16 * scale);
             }
         }
+
+        IslandPill.CornerRadius = GetCompactCornerRadius(height);
+        AnimateCompactValue(IslandPill, WidthProperty, width);
+        AnimateCompactValue(IslandPill, HeightProperty, height);
+        AnimateCompactValue(this, LeftProperty, left);
+        AnimateCompactValue(this, TopProperty, top);
+        _compactAnchorLeft = left;
+        _compactAnchorRight = left + windowWidth;
+        _compactAnchorTop = top;
+        _compactAnchorBottom = top + windowHeight;
+        _compactAnchorCenterX = left + windowWidth / 2;
+        _compactAnchorCenterY = top + windowHeight / 2;
+    }
+
+    private static void AnimateCompactValue(FrameworkElement element, DependencyProperty property, double target)
+    {
+        double current = (double)element.GetValue(property);
+        if (!double.IsFinite(current) || Math.Abs(current - target) < 0.01)
+        {
+            element.BeginAnimation(property, null);
+            element.SetCurrentValue(property, target);
+            return;
+        }
+
+        var animation = new DoubleAnimation(current, target, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        };
+        element.SetCurrentValue(property, target);
+        element.BeginAnimation(property, animation);
     }
 
     private void OnClockTick(object? sender, EventArgs e)
@@ -2343,24 +1921,8 @@ public partial class OmniIslandWindow : Window
 
             case IslandState.Compact:
             default:
-                if (IsBoxMode)
-                {
-                    targetWidth = CalculateCompactWidth();
-                    targetHeight = CalculateCompactHeight();
-                    targetCornerRadius = new CornerRadius(26);
-                }
-                else if (IsVerticalMode)
-                {
-                    targetWidth = 38;
-                    targetHeight = CalculateCompactHeight();
-                    targetCornerRadius = new CornerRadius(19);
-                }
-                else
-                {
-                    targetWidth = CalculateCompactWidth();
-                    targetHeight = 38;
-                    targetCornerRadius = new CornerRadius(19);
-                }
+                (targetWidth, targetHeight) = GetCompactSize();
+                targetCornerRadius = GetCompactCornerRadius(targetHeight);
                 incomingGrid = CompactGrid;
                 break;
         }
@@ -2696,8 +2258,7 @@ public partial class OmniIslandWindow : Window
                 DragMove();
 
                 double scale = WindowScaleTransform.ScaleX > 0 ? WindowScaleTransform.ScaleX : 1.0;
-                double curPillW = IsVerticalMode ? 38 : (IslandPill.ActualWidth > 0 ? IslandPill.ActualWidth : CalculateCompactWidth());
-                double curPillH = (!IsVerticalMode && !IsBoxMode) ? 38 : (IslandPill.ActualHeight > 0 ? IslandPill.ActualHeight : CalculateCompactHeight());
+                var (curPillW, curPillH) = GetCompactSize();
                 double totalW = (curPillW + 32) * scale;
                 double curH = (curPillH + 32) * scale;
 
@@ -2729,6 +2290,7 @@ public partial class OmniIslandWindow : Window
                 _compactAnchorBottom = Top + curH;
                 _compactAnchorCenterX = Left + (totalW / 2.0);
                 _compactAnchorCenterY = Top + (curH / 2.0);
+                UpdateCompactSizeSmoothly();
             }
             catch { }
         }

@@ -16,7 +16,7 @@ public class LogitechHidBatteryProvider : IBatteryProvider
 {
     private const ushort LOGITECH_VID = 0x046D;
     private const string PROP_BATTERY_PERCENTAGE = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2";
-    private const long GHubMissingBackoffMs = 5 * 60 * 1000; // G HUB 未起動時は 5 分間リトライを抑制
+    private const long GHubMissingBackoffMs = BatteryMonitorService.DefaultScanIntervalMs;
     private long _ghubSkipUntilTicks;
 
     public string ProviderName => "LogitechHid";
@@ -25,7 +25,7 @@ public class LogitechHidBatteryProvider : IBatteryProvider
     {
         var result = new List<DeviceBatteryInfo>();
 
-        // 1. 最優先: G HUB リアルタイム WebSocket API (ws://localhost:9010)
+        // 1. 最優先: G HUB リアルタイム WebSocket API (ws://127.0.0.1:9010)
         // 未導入・未起動時はバックオフして不要な TCP 接続失敗とソケット確保を繰り返さない
         long nowTicks = Environment.TickCount64;
         if (nowTicks >= Interlocked.Read(ref _ghubSkipUntilTicks))
@@ -109,7 +109,7 @@ public class LogitechHidBatteryProvider : IBatteryProvider
     }
 
     /// <summary>
-    /// G HUB のローカル WebSocket (ws://localhost:9010) に問い合わせて
+    /// G HUB のローカル WebSocket に問い合わせて
     /// リアルタイムのデバイス一覧と正確なバッテリー残量・充電状態を取得する
     /// </summary>
     private static async Task<(bool Connected, List<DeviceBatteryInfo> Devices)> QueryGHubWebSocketAsync(OmniGlanceSettings settings)
@@ -121,11 +121,12 @@ public class LogitechHidBatteryProvider : IBatteryProvider
         ws.Options.SetRequestHeader("Origin", "file://");
         ws.Options.AddSubProtocol("json");
 
-        using var cts = new CancellationTokenSource(1200); // 1.2秒タイムアウト
+        // localhost の IPv6 接続待ちを避け、監視サービスの5秒の期限内で応答を待つ。
+        using var cts = new CancellationTokenSource(3500);
 
         try
         {
-            await ws.ConnectAsync(new Uri("ws://localhost:9010"), cts.Token);
+            await ws.ConnectAsync(new Uri("ws://127.0.0.1:9010"), cts.Token);
             if (ws.State != WebSocketState.Open) return (false, devices);
             connected = true;
 
@@ -161,12 +162,14 @@ public class LogitechHidBatteryProvider : IBatteryProvider
                 if (string.IsNullOrEmpty(batMsg)) continue;
 
                 using var batDoc = JsonDocument.Parse(batMsg);
-                if (batDoc.RootElement.TryGetProperty("payload", out var batPayload))
+                if (batDoc.RootElement.TryGetProperty("payload", out var batPayload)
+                    && batPayload.ValueKind == JsonValueKind.Object)
                 {
-                    if (batPayload.TryGetProperty("percentage", out var pctElem) && pctElem.TryGetInt32(out int pct))
+                    if (batPayload.TryGetProperty("percentage", out var pctElem)
+                        && pctElem.ValueKind == JsonValueKind.Number && pctElem.TryGetInt32(out int pct))
                     {
                         pct = Math.Clamp(pct, 0, 100);
-                        bool isCharging = batPayload.TryGetProperty("charging", out var chProp) && chProp.GetBoolean();
+                        bool isCharging = batPayload.TryGetProperty("charging", out var chProp) && chProp.ValueKind == JsonValueKind.True;
 
                         string name = !string.IsNullOrWhiteSpace(displayName) ? displayName : "Logitech Device";
                         var cat = devType.Equals("MOUSE", StringComparison.OrdinalIgnoreCase)
@@ -206,11 +209,17 @@ public class LogitechHidBatteryProvider : IBatteryProvider
         {
             if (ws.State != WebSocketState.Open || ct.IsCancellationRequested) break;
 
-            var seg = new ArraySegment<byte>(buffer);
-            var result = await ws.ReceiveAsync(seg, ct);
-            if (result.MessageType == WebSocketMessageType.Close) break;
+            using var message = new MemoryStream();
+            WebSocketReceiveResult result;
+            do
+            {
+                result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), ct);
+                if (result.MessageType == WebSocketMessageType.Close || message.Length + result.Count > 1024 * 1024)
+                    return null;
+                message.Write(buffer, 0, result.Count);
+            } while (!result.EndOfMessage);
 
-            string text = Encoding.UTF8.GetString(buffer, 0, result.Count);
+            string text = Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length);
             if (predicate(text))
             {
                 return text;
