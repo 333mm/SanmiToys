@@ -73,6 +73,7 @@ public partial class OmniIslandWindow : Window
     private double _compactAnchorCenterX = -1;
     private double _compactAnchorCenterY = -1;
     private int _transitionGeneration;
+    private bool _pendingCompactResize;
     private bool IsVerticalMode => _getSettings().Orientation == IslandOrientation.Vertical;
     private bool IsBoxMode => _getSettings().Orientation == IslandOrientation.Box;
 
@@ -1161,9 +1162,11 @@ public partial class OmniIslandWindow : Window
         var workArea = new Rect(sb.WorkLeft, sb.WorkTop, sb.WorkWidth, sb.WorkHeight);
 
         // 通知はタスクバーの配置許可から独立させ、元のコンパクト表示の実寸を基準にする。
-        var (compactW, compactH) = GetCompactSize(sb);
-        var (compactLeft, compactTop) = CalculateCompactPosition(sb, settings, scale, compactW, compactH);
-        var compact = new Rect(compactLeft + shadow, compactTop + shadow, compactW * scale, compactH * scale);
+        // 通知中にBOXを再計測すると、非表示のバッテリー欄まで再表示される。
+        // コンパクト表示で確定済みの座標を使い、通知の再発行時も同じ位置を保つ。
+        var compact = new Rect(_compactAnchorLeft + shadow, _compactAnchorTop + shadow,
+            Math.Max(0, _compactAnchorRight - _compactAnchorLeft - shadow * 2),
+            Math.Max(0, _compactAnchorBottom - _compactAnchorTop - shadow * 2));
         if (settings.NotificationPositionSlot is { } slot)
         {
             var (left, top) = NotificationPlacement.Calculate(slot, workArea, width, height, shadow, ScreenEdgeHGap, compact);
@@ -1208,11 +1211,9 @@ public partial class OmniIslandWindow : Window
             CompactStackPanel.LayoutTransform = new ScaleTransform(rowScale, rowScale);
 
         var panel = vertical ? CompactVerticalPanel : box ? CompactBoxPanel : CompactStackPanel;
-        bool wasCollapsed = CompactGrid.Visibility == Visibility.Collapsed;
-        if (wasCollapsed) CompactGrid.Visibility = Visibility.Visible;
-        CompactGrid.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        // 親の表示状態は遷移処理が管理する。非表示中も対象パネルだけを計測できる。
+        panel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var size = panel.DesiredSize;
-        if (wasCollapsed) CompactGrid.Visibility = Visibility.Collapsed;
         double width = vertical ? 38 : Math.Max(box ? 110 : 70, size.Width + (box ? 4 : 2));
         double height = box ? Math.Max(64, size.Height + 4)
             : vertical ? Math.Max(60, size.Height + 2) : taskbarHeight ?? 38;
@@ -1225,6 +1226,13 @@ public partial class OmniIslandWindow : Window
     private void UpdateCompactSizeSmoothly()
     {
         if (_currentState != IslandState.Compact) return;
+
+        // 時計やデバイスの更新で、通知から戻る途中のフェードを打ち切らない。
+        if (CompactGrid.HasAnimatedProperties)
+        {
+            _pendingCompactResize = true;
+            return;
+        }
 
         if (CompactGrid.Visibility != Visibility.Visible || CompactGrid.Opacity < 0.99)
         {
@@ -1278,7 +1286,7 @@ public partial class OmniIslandWindow : Window
         if (!double.IsFinite(current) || Math.Abs(current - target) < 0.01)
         {
             element.BeginAnimation(property, null);
-            element.SetCurrentValue(property, target);
+            element.SetValue(property, target);
             return;
         }
 
@@ -1287,7 +1295,8 @@ public partial class OmniIslandWindow : Window
             EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut },
             FillBehavior = FillBehavior.Stop
         };
-        element.SetCurrentValue(property, target);
+        // FillBehavior.Stop の終了後も、変更後のサイズ・位置を基底値として維持する。
+        element.SetValue(property, target);
         element.BeginAnimation(property, animation);
     }
 
@@ -1379,7 +1388,8 @@ public partial class OmniIslandWindow : Window
         AdjustClockTimerInterval();
 
         // 定期自己復帰: コンパクト状態中にもかかわらず表示が非表示・透明になっている場合のフェイルセーフ
-        if (_currentState == IslandState.Compact && (CompactGrid.Visibility != Visibility.Visible || CompactGrid.Opacity < 0.05))
+        if (_currentState == IslandState.Compact && !CompactGrid.HasAnimatedProperties
+            && (CompactGrid.Visibility != Visibility.Visible || CompactGrid.Opacity < 0.05))
         {
             CompactGrid.BeginAnimation(UIElement.OpacityProperty, null);
             CompactGrid.Visibility = Visibility.Visible;
@@ -1896,6 +1906,7 @@ public partial class OmniIslandWindow : Window
     private void TransitionToState(IslandState targetState)
     {
         int gen = ++_transitionGeneration;
+        _pendingCompactResize = false;
         _currentState = targetState;
 
         double targetWidth;
@@ -1953,12 +1964,12 @@ public partial class OmniIslandWindow : Window
         // 1. 退場グリッドのフェードアウト処理
         foreach (var outgoing in outgoingGrids)
         {
-            // 以前のアニメーションを確実に解除
+            // 連続通知では現在の透明度から継続し、元の不透明度に一瞬戻るのを防ぐ。
+            double curOpacity = outgoing.Opacity;
             outgoing.BeginAnimation(UIElement.OpacityProperty, null);
 
-            if (outgoing.Visibility == Visibility.Visible && outgoing.Opacity > 0.0)
+            if (outgoing.Visibility == Visibility.Visible && curOpacity > 0.0)
             {
-                double curOpacity = outgoing.Opacity;
                 var fadeOut = new DoubleAnimation
                 {
                     From = curOpacity,
@@ -1986,9 +1997,10 @@ public partial class OmniIslandWindow : Window
 
         // 2. 登場グリッドのフェードイン処理
         // 過去のアニメーションをクリアし、即座に Visible に設定（非表示化事故を完全に防止）
+        double startOpacity = incomingGrid.Visibility == Visibility.Visible ? incomingGrid.Opacity : 0.0;
         incomingGrid.BeginAnimation(UIElement.OpacityProperty, null);
+        incomingGrid.Opacity = startOpacity;
         incomingGrid.Visibility = Visibility.Visible;
-        double startOpacity = incomingGrid.Opacity;
 
         var fadeIn = new DoubleAnimation
         {
@@ -2079,6 +2091,16 @@ public partial class OmniIslandWindow : Window
                 _compactAnchorTop = targetTop;
                 _compactAnchorBottom = targetTop + winH;
                 _compactAnchorCenterY = targetTop + winH / 2.0;
+                if (_pendingCompactResize)
+                {
+                    // 同じフレームの高さアニメーションの完了処理が終わってから再計測する。
+                    Dispatcher.InvokeAsync(() =>
+                    {
+                        if (gen != _transitionGeneration) return;
+                        _pendingCompactResize = false;
+                        UpdateCompactSizeSmoothly();
+                    }, DispatcherPriority.Background);
+                }
             };
             BeginAnimation(LeftProperty, leftBack);
             BeginAnimation(TopProperty, topBack);
@@ -2146,7 +2168,7 @@ public partial class OmniIslandWindow : Window
     private void OnIslandMouseLeave(object sender, MouseEventArgs e)
     {
         var settings = _getSettings();
-        if (!settings.AutoExpandOnHover || !_isExpanded || _isDragging || _isPinned) return;
+        if (!settings.AutoExpandOnHover || !_isExpanded || _isAlertActive || _isDragging || _isPinned) return;
 
         // すぐに縮小せず、わずかなディレイ(250ms)を設けてホバーチャタリングを完全防止
         _hoverCollapseTimer?.Stop();
@@ -2156,7 +2178,7 @@ public partial class OmniIslandWindow : Window
             _hoverCollapseTimer?.Stop();
             _hoverCollapseTimer = null;
 
-            if (settings.AutoExpandOnHover && _isExpanded && !_isDragging && !_isPinned)
+            if (settings.AutoExpandOnHover && _isExpanded && !_isAlertActive && !_isDragging && !_isPinned)
             {
                 if (!IslandPill.IsMouseOver)
                 {
